@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>เด็กแว้น vs หมาปากซอย — Voice Chase Game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header / Navigation -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">VOICE PVP</span>
+        <h1 class="brand-title">เด็กแว้น <span class="vs-pill">VS</span> หมาปากซอย</h1>
+      </div>
+      <div class="top-actions">
+        <button id="btnAudioMode" class="chip-btn" type="button" title="สลับโหมดลำโพง/หูฟัง">
+          <span id="audioModeIcon">🎧</span>
+          <span id="audioModeLabel">หูฟัง</span>
+        </button>
+        <button id="btnMute" class="chip-btn" type="button" title="เปิด/ปิดเสียงเอฟเฟกต์">
+          <span id="muteIcon">🔊</span>
+          <span id="muteLabel">SFX</span>
+        </button>
+        <a href="/lab.html" class="chip-btn link-btn">🎙️ ทดสอบไมค์ Phase 1</a>
+      </div>
+    </header>
+
+    <!-- Mobile visibilitychange warning banner -->
+    <div id="visibilityBanner" class="visibility-banner hidden" role="alert">
+      <span>⚠️ กรุณาอยู่บนหน้าจอนี้ตลอดการแข่ง เพื่อไม่ให้ระบบเบราว์เซอร์ตัดไมโครโฟน</span>
+      <button id="btnDismissVisibility" class="banner-close" type="button" aria-label="ปิด">✕</button>
+    </div>
+
+    <!-- Main Stage Wrapper -->
+    <main class="stage-layout">
+      <!-- 16:9 Canvas Stage (Always on top in mobile portrait, centered on desktop) -->
+      <section class="canvas-stage" aria-label="สนามแข่งซอยไทย">
+        <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <!-- Lobby Overlay inside Stage (or full view on small screens via CSS) -->
+        <div id="lobbyOverlay" class="stage-overlay lobby-overlay">
+          <div class="lobby-card">
+            <div class="lobby-hero">
+              <div class="hero-roles">
+                <span class="role-tag dekvan">🏍️ เด็กแว้น: ลากเสียง "แง๊นนน!"</span>
+                <span class="role-tag dog">🐕 หมาปากซอย: เห่า "โฮ่ง!" เป็นจังหวะ</span>
+              </div>
+              <p class="lobby-subtitle">แข่งไล่กวดท้ายซอยด้วยเสียงจริง 1,000 เมตร!</p>
+            </div>
+
+            <!-- Calibration & Mic Status Bar -->
+            <div class="calibration-strip">
+              <div class="cal-status-info">
+                <span id="calStatusBadge" class="cal-badge uncalibrated">ยังไม่ได้ตั้งค่าไมค์</span>
+                <span id="calStatusDetail" class="cal-detail">แนะนำให้ตั้งค่าไมค์ 10 วิ ก่อนแข่ง</span>
+              </div>
+              <button id="btnOpenCalibration" class="btn btn-accent btn-sm" type="button">
+                🎛️ ตั้งค่าไมค์ (3 ขั้นตอน)
+              </button>
+            </div>
+
+            <!-- Mode Selector Grid -->
+            <div class="mode-grid">
+              <!-- Quick Match -->
+              <div class="mode-card">
+                <h3>⚡ สุ่มจับคู่ (Quick Match)</h3>
+                <p>เจอผู้เล่นออนไลน์แบบสุ่มบทบาท</p>
+                <button id="btnQuickMatch" class="btn btn-primary btn-block" type="button">สุ่มจับคู่ออนไลน์</button>
+              </div>
+
+              <!-- Private Room -->
+              <div class="mode-card">
+                <h3>🔑 ห้องส่วนตัว (Private Room)</h3>
+                <p>สร้างรหัส 4 ตัว หรือใส่รหัสเพื่อดวลกับเพื่อน</p>
+                <div class="room-actions">
+                  <button id="btnCreateRoom" class="btn btn-secondary" type="button">สร้างห้อง</button>
+                  <div class="room-join-group">
+                    <input id="inputRoomCode" type="text" maxlength="4" placeholder="รหัส 4 ตัว" autocomplete="off" />
+                    <button id="btnJoinRoom" class="btn btn-primary" type="button">เข้าร่วม</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- VS Bot (Server) -->
+              <div class="mode-card">
+                <h3>🤖 แข่งกับบอท (VS Bot)</h3>
+                <p>เลือกบทบาทที่อยากเล่น แล้วดวลกับ AI บนเซิร์ฟเวอร์</p>
+                <div class="role-picker">
+                  <label class="radio-pill"><input type="radio" name="botRole" value="random" checked /> สุ่ม</label>
+                  <label class="radio-pill"><input type="radio" name="botRole" value="dekvan" /> เด็กแว้น</label>
+                  <label class="radio-pill"><input type="radio" name="botRole" value="dog" /> หมาปากซอย</label>
+                </div>
+                <button id="btnStartBot" class="btn btn-primary btn-block" type="button">เริ่มแข่ง VS Bot</button>
+              </div>
+
+              <!-- Local Practice (Phase 3 Offline) -->
+              <div class="mode-card">
+                <h3>🏠 ฝึกซ้อมออฟไลน์ (Local Practice)</h3>
+                <p>รัน GameEngine ในเครื่องทันที ไม่ต้องพึ่งเน็ต</p>
+                <div class="role-picker">
+                  <label class="radio-pill"><input type="radio" name="localRole" value="dekvan" checked /> เด็กแว้น</label>
+                  <label class="radio-pill"><input type="radio" name="localRole" value="dog" /> หมาปากซอย</label>
+                </div>
+                <button id="btnStartLocal" class="btn btn-outline btn-block" type="button">ฝึกซ้อมออฟไลน์</button>
+              </div>
+            </div>
+
+            <div id="lobbyError" class="inline-error hidden" role="alert"></div>
+          </div>
+        </div>
+
+        <!-- Waiting / Queue / Private Room Overlay -->
+        <div id="waitingOverlay" class="stage-overlay waiting-overlay hidden">
+          <div class="modal-card compact">
+            <div class="spinner"></div>
+            <h2 id="waitingTitle">กำลังหาคู่แข่ง...</h2>
+            <p id="waitingDesc">รอผู้เล่นอีกคนเข้าซอย</p>
+            <div id="roomCodeDisplay" class="room-code-box hidden">
+              <span class="room-code-label">รหัสห้องของคุณ</span>
+              <strong id="roomCodeText">----</strong>
+              <button id="btnCopyRoomCode" class="btn btn-sm btn-secondary" type="button">คัดลอกรหัส</button>
+            </div>
+            <button id="btnCancelWait" class="btn btn-outline" type="button">ยกเลิก</button>
+          </div>
+        </div>
+
+        <!-- Result Overlay -->
+        <div id="resultOverlay" class="stage-overlay result-overlay hidden">
+          <div class="modal-card result-card">
+            <div id="resultBadge" class="result-badge">WIN</div>
+            <h2 id="resultHeadline">ชนะแล้ว!</h2>
+            <p id="resultSubline">เข้าเส้นชัยได้สำเร็จ</p>
+            <div id="resultStats" class="stats-grid"></div>
+            <div id="rematchStatusText" class="rematch-status hidden"></div>
+            <div class="result-actions">
+              <button id="btnRematch" class="btn btn-primary" type="button">🔄 เล่นอีกรอบ</button>
+              <button id="btnBackLobby" class="btn btn-outline" type="button">🏠 กลับหน้าหลัก</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Race HUD / Mobile Bottom Panel -->
+      <section id="raceHud" class="race-hud hidden" aria-label="แผงควบคุมเสียง">
+        <div class="hud-top-row">
+          <div class="role-prompt-box">
+            <span id="hudRoleBadge" class="hud-role-badge">🏍️ เด็กแว้น</span>
+            <p id="hudRolePrompt" class="hud-prompt">ลากเสียง "แง๊นนนน!" ต่อเนื่อง เพื่อเร่งเครื่องหนี</p>
+          </div>
+          <div class="hud-quick-controls">
+            <button id="btnHudMicToggle" class="btn btn-sm btn-secondary" type="button">🎙️ เปิดไมค์</button>
+            <button id="btnHudLeave" class="btn btn-sm btn-danger" type="button">ออก</button>
+          </div>
+        </div>
+
+        <!-- Meters Grid -->
+        <div class="meters-grid">
+          <div class="meter-block">
+            <div class="meter-label-row">
+              <span>🎙️ ระดับเสียงไมค์ (200Hz–3kHz)</span>
+              <span id="micLevelText">0%</span>
+            </div>
+            <div class="meter-track large-track">
+              <div id="micLevelFill" class="meter-fill mic-fill"></div>
+              <div id="micThresholdMarker" class="threshold-marker" title="Threshold"></div>
+            </div>
+          </div>
+
+          <div class="meter-block">
+            <div class="meter-label-row">
+              <span id="gaugeLabel">🔥 พลังลากเสียง (Sustain)</span>
+              <span id="gaugeValueText">0%</span>
+            </div>
+            <div class="meter-track large-track">
+              <div id="gaugeFill" class="meter-fill gauge-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Combo / Exhaust / Speed Pill Row -->
+        <div class="hud-telemetry-row">
+          <span id="hudSpeedPill" class="telemetry-pill">ความเร็ว: 0</span>
+          <span id="hudExtraPill" class="telemetry-pill">สถานะ: พร้อม</span>
+          <span id="hudConnPill" class="telemetry-pill">โหมด: ออนไลน์</span>
+        </div>
+
+        <!-- Fallback Simulated Controls -->
+        <div class="sim-controls-box">
+          <div class="sim-header">
+            <span class="sim-title">⌨️ โหมดจำลองเสียง (กรณีไม่มีไมค์)</span>
+            <span class="sim-hint" id="simKeyHint">กดค้าง Spacebar เพื่อแง๊นนน / เคาะ Spacebar เพื่อเห่า</span>
+          </div>
+          <div class="sim-buttons">
+            <button id="btnSimDekVan" class="btn btn-sim-dekvan" type="button">
+              🏍️ กดค้าง: แง๊นนนน!
+            </button>
+            <button id="btnSimBark" class="btn btn-sim-bark" type="button">
+              🐕 แตะ: โฮ่ง!
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 3-Step Calibration Wizard Modal -->
+    <div id="calibrationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="calModalTitle">
+      <div class="modal-card wizard-card">
+        <div class="wizard-header">
+          <h2 id="calModalTitle">🎛️ ตั้งค่าไมโครโฟน 3 ขั้นตอน</h2>
+          <button id="btnCloseCalibration" class="icon-close" type="button" aria-label="ปิด">✕</button>
+        </div>
+
+        <div class="wizard-steps">
+          <div class="wizard-step" data-step="1">1. เงียบ 2 วิ</div>
+          <div class="wizard-step" data-step="2">2. แง๊น 3 วิ</div>
+          <div class="wizard-step" data-step="3">3. เห่า 3 ครั้ง</div>
+        </div>
+
+        <div class="wizard-body">
+          <p id="calStepInstruction" class="cal-instruction">
+            กดเริ่มเพื่อวัดเสียงรบกวนรอบข้าง กรุณาเงียบประมาณ 2 วินาที
+          </p>
+          <div class="meter-track wizard-meter">
+            <div id="calProgressFill" class="meter-fill cal-fill"></div>
+          </div>
+          <div class="wizard-live-row">
+            <span>ระดับเสียงปัจจุบัน: <strong id="calLiveLevel">0%</strong></span>
+            <span id="calStepTimer">พร้อม</span>
+          </div>
+          <div id="calResultSummary" class="cal-summary hidden"></div>
+        </div>
+
+        <div class="wizard-footer">
+          <button id="btnCalReset" class="btn btn-outline btn-sm" type="button">ล้างค่าเดิม</button>
+          <button id="btnCalAction" class="btn btn-primary" type="button">เริ่มขั้นตอนที่ 1</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Socket.IO client served by server -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

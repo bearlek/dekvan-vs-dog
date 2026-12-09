@@ -1,0 +1,18 @@
+node_modules/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+
+# Exclude unrelated hackathon files in the parent folder
+/1 Guideline*
+/2 Forms*
+/3 พื้นที่ส่งผลงาน*
+/demo-video/
+/game/
+/planning/
+/Waste-to-World*
+/cm_waste_map*
+/GDD.md
+/waste-to-world-qr.png

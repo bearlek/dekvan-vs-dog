@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ทดสอบไมค์ Phase 1 — แง๊นนน ปะทะ โฮ่ง!</title>
+  <style>
+    :root {
+      --bg: #12151f;
+      --surface: #1b2131;
+      --surface-alt: #242c40;
+      --border: #323d58;
+      --text: #f4f7ff;
+      --muted: #9aa7c7;
+      --dekvan: #38bdf8;
+      --dekvan-glow: rgba(56, 189, 248, 0.35);
+      --dog: #f59e0b;
+      --dog-glow: rgba(245, 158, 11, 0.4);
+      --good: #22c55e;
+      --danger: #ef4444;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Noto Sans Thai', 'Sarabun', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #1f2740 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    .lab-container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .lab-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+    }
+
+    .lab-title-wrap h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 800;
+    }
+
+    .lab-title-wrap p {
+      margin: 2px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: background 0.15s ease;
+    }
+
+    .back-link:hover {
+      background: #2d3750;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .badge.active-good {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: var(--good);
+      color: #86efac;
+    }
+
+    .badge.active-dekvan {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--dekvan);
+      color: #7dd3fc;
+    }
+
+    .badge.active-dog {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--dog);
+      color: #fde68a;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.15s ease;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #2f3a55;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+
+    .btn-primary.mic-on {
+      background: #dc2626;
+      border-color: #ef4444;
+    }
+
+    .btn-dekvan {
+      background: #0284c7;
+      border-color: var(--dekvan);
+    }
+
+    .btn-dekvan.holding {
+      background: #0ea5e9;
+      box-shadow: 0 0 18px var(--dekvan-glow);
+    }
+
+    .btn-dog {
+      background: #d97706;
+      border-color: var(--dog);
+    }
+
+    .btn-dog:hover:not(:disabled) {
+      background: #b45309;
+    }
+
+    .btn-good {
+      background: #16a34a;
+      border-color: #22c55e;
+    }
+
+    .btn-good:hover:not(:disabled) {
+      background: #15803d;
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: 0.82rem;
+    }
+
+    .meter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .meter-row {
+      display: grid;
+      grid-template-columns: 150px 1fr 86px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .meter-label {
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .meter-track {
+      position: relative;
+      height: 18px;
+      background: #0e121c;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.04s linear;
+    }
+
+    .meter-fill.raw {
+      background: linear-gradient(90deg, #64748b, #94a3b8);
+    }
+
+    .meter-fill.filtered {
+      background: linear-gradient(90deg, #22c55e 0%, #38bdf8 55%, #f59e0b 100%);
+    }
+
+    .meter-fill.sustain {
+      background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc);
+    }
+
+    .meter-fill.cal {
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+    }
+
+    .meter-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .meter-marker.noise { background: #94a3b8; }
+    .meter-marker.dekvan { background: #38bdf8; }
+    .meter-marker.bark { background: #f59e0b; }
+
+    .mono-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      text-align: right;
+      color: var(--text);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+      font-size: 0.92rem;
+    }
+
+    .bark-stage {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+
+    .bark-flash {
+      width: 92px;
+      height: 64px;
+      border-radius: 12px;
+      background: #0e121c;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 1.15rem;
+      color: var(--muted);
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+
+    .bark-flash.lit {
+      background: #f59e0b;
+      border-color: #fef08a;
+      color: #111827;
+      transform: scale(1.06);
+      box-shadow: 0 0 22px var(--dog-glow);
+    }
+
+    .bark-count-num {
+      font-size: 2rem;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--dog);
+    }
+
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .slider-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .slider-item input[type="range"] {
+      width: 100%;
+      accent-color: var(--dekvan);
+      cursor: pointer;
+    }
+
+    .cal-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .cal-step-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cal-step-box.running {
+      border-color: var(--dekvan);
+      box-shadow: 0 0 0 1px var(--dekvan);
+    }
+
+    .cal-step-box.done {
+      border-color: var(--good);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    @media (max-width: 720px) {
+      .lab-container {
+        padding: 12px;
+      }
+
+      .two-col,
+      .sliders-grid,
+      .cal-steps {
+        grid-template-columns: 1fr;
+      }
+
+      .meter-row {
+        grid-template-columns: 112px 1fr 72px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="lab-container">
+    <header class="lab-header">
+      <div class="lab-title-wrap">
+        <h1>ห้องทดลองเสียง Phase 1 — แง๊นนน ปะทะ โฮ่ง!</h1>
+        <p>ทดสอบไมโครโฟน กรองความถี่ 200Hz–3kHz ตรวจจับลากเสียง และคาลิเบรตก่อนแข่ง</p>
+      </div>
+      <a href="/" class="back-link">← กลับหน้าเกมหลัก</a>
+    </header>
+
+    <div id="error-banner" class="error-banner" role="alert"></div>
+
+    <section class="card" aria-label="ควบคุมไมโครโฟนและโหมดจำลอง">
+      <div class="card-header">
+        <h2 class="card-title">ควบคุมไมค์ &amp; ปุ่มจำลองเสียง (ทดสอบได้แม้ไม่มีไมค์)</h2>
+        <span id="mic-status-badge" class="badge">ไมโครโฟน: ยังไม่เปิด</span>
+      </div>
+      <div class="controls-row">
+        <button id="btn-start-mic" type="button" class="btn btn-primary">เปิดไมโครโฟน</button>
+        <button id="btn-sim-dekvan" type="button" class="btn btn-dekvan">กดค้าง "แง๊นนน" (จำลอง)</button>
+        <button id="btn-sim-bark" type="button" class="btn btn-dog">แตะ "โฮ่ง!" (จำลอง)</button>
+        <button id="btn-sfx-toggle" type="button" class="btn btn-sm">เสียง SFX: เปิด</button>
+      </div>
+    </section>
+
+    <section class="card" aria-label="มาตรวัดความดังเสียงแบบเรียลไทม์">
+      <div class="card-header">
+        <h2 class="card-title">มาตรวัดเสียงเรียลไทม์ (Raw vs Filtered 200Hz–3kHz)</h2>
+        <span class="mono-val" id="val-normalized">ระดับสุทธิ: 0%</span>
+      </div>
+      <div class="meter-group">
+        <div class="meter-row">
+          <span class="meter-label">Raw RMS (ก่อนกรอง)</span>
+          <div class="meter-track">
+            <div id="meter-raw-fill" class="meter-fill raw"></div>
+          </div>
+          <span id="val-raw-rms" class="mono-val">0.000</span>
+        </div>
+        <div class="meter-row">
+          <span class="meter-label">Filtered (200Hz–3kHz)</span>
+          <div class="meter-track">
+            <div id="meter-filtered-fill" class="meter-fill filtered"></div>
+            <div id="marker-noise" class="meter-marker noise" title="noiseFloor"></div>
+            <div id="marker-dekvan" class="meter-marker dekvan" title="dekVanThreshold"></div>
+            <div id="marker-bark" class="meter-marker bark" title="barkThreshold"></div>
+          </div>
+          <span id="val-filtered-rms" class="mono-val">0.000</span>
+        </div>
+      </div>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#94a3b8;"></span>Noise Floor</span>
+        <span><span class="legend-dot" style="background:#38bdf8;"></span>เกณฑ์แง๊นนน (Dek Van)</span>
+        <span><span class="legend-dot" style="background:#f59e0b;"></span>เกณฑ์เห่า (Bark)</span>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <section class="card" aria-label="แผงเด็กแว้น">
+        <div class="card-header">
+          <h2 class="card-title">ฝั่งเด็กแว้น (แง๊นนนน)</h2>
+          <span id="dekvan-status-badge" class="badge">พักหายใจ</span>
+        </div>
+        <div class="meter-row" style="grid-template-columns: 96px 1fr 56px;">
+          <span class="meter-label">Sustain</span>
+          <div class="meter-track">
+            <div id="dekvan-sustain-bar" class="meter-fill sustain"></div>
+          </div>
+          <span id="dekvan-sustain-pct" class="mono-val">0%</span>
+        </div>
+        <div class="stat-row">
+          <span>เวลาลากเสียงรอบนี้:</span>
+          <strong id="dekvan-duration" class="mono-val">0.00 วินาที</strong>
+        </div>
+        <div class="stat-row">
+          <span>เวลาลากเสียงนานสุด:</span>
+          <strong id="dekvan-best-duration" class="mono-val">0.00 วินาที</strong>
+        </div>
+      </section>
+
+      <section class="card" aria-label="แผงหมาไทย">
+        <div class="card-header">
+          <h2 class="card-title">ฝั่งหมาไทย (โฮ่ง!)</h2>
+          <span id="rhythm-badge" class="badge">รอจับจังหวะ</span>
+        </div>
+        <div class="bark-stage">
+          <div id="bark-flash-box" class="bark-flash">โฮ่ง!</div>
+          <div>
+            <div style="font-size:0.84rem;color:var(--muted);">จำนวนครั้งที่เห่า</div>
+            <div id="bark-count" class="bark-count-num">0</div>
+          </div>
+          <button id="btn-reset-bark" type="button" class="btn btn-sm" style="margin-left:auto;">รีเซ็ต</button>
+        </div>
+        <div class="stat-row">
+          <span>ระยะห่างระหว่างเห่า (Interval):</span>
+          <strong id="bark-interval" class="mono-val">- ms</strong>
+        </div>
+        <div class="stat-row">
+          <span>Rhythm Combo:</span>
+          <strong id="rhythm-combo" class="mono-val">0x</strong>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" aria-label="ปรับเกณฑ์ความไวเสียง">
+      <div class="card-header">
+        <h2 class="card-title">ปรับค่า Threshold แบบเรียลไทม์</h2>
+        <button id="btn-reset-thresholds" type="button" class="btn btn-sm">คืนค่าเริ่มต้น</button>
+      </div>
+      <div class="sliders-grid">
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-noiseFloor">noiseFloor (เสียงพื้นหลัง)</label>
+            <span id="num-noiseFloor" class="mono-val">0.015</span>
+          </div>
+          <input id="slider-noiseFloor" type="range" min="0.002" max="0.15" step="0.001" value="0.015" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-dekVanThreshold">dekVanThreshold (เกณฑ์แง๊นนน)</label>
+            <span id="num-dekVanThreshold" class="mono-val">0.060</span>
+          </div>
+          <input id="slider-dekVanThreshold" type="range" min="0.01" max="0.40" step="0.005" value="0.06" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-barkThreshold">barkThreshold (เกณฑ์โฮ่ง!)</label>
+            <span id="num-barkThreshold" class="mono-val">0.120</span>
+          </div>
+          <input id="slider-barkThreshold" type="range" min="0.02" max="0.50" step="0.005" value="0.12" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-barkCooldownMs">barkCooldownMs (หน่วงระหว่างเห่า)</label>
+            <span id="num-barkCooldownMs" class="mono-val">180 ms</span>
+          </div>
+          <input id="slider-barkCooldownMs" type="range" min="80" max="500" step="10" value="180" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="คาลิเบรตเสียงด่วน 3 ขั้นตอน">
+      <div class="card-header">
+        <h2 class="card-title">คาลิเบรตเสียง 3 ขั้นตอน &amp; บันทึกค่า</h2>
+        <span id="cal-saved-badge" class="badge">ยังไม่มีค่าที่บันทึกไว้</span>
+      </div>
+
+      <div class="cal-steps">
+        <div id="cal-box-silence" class="cal-step-box">
+          <strong>ขั้นที่ 1: เงียบ 2 วินาที</strong>
+          <span>วัดระดับเสียงรบกวนรอบข้าง (noiseFloor)</span>
+          <button id="btn-cal-silence" type="button" class="btn btn-sm">ทดสอบขั้น 1</button>
+        </div>
+        <div id="cal-box-dekvan" class="cal-step-box">
+          <strong>ขั้นที่ 2: ลาก "แง๊นนน" 3 วิ</strong>
+          <span>วัดเสียงลากยาว (dekVanPeak / Threshold)</span>
+          <button id="btn-cal-dekvan" type="button" class="btn btn-sm">ทดสอบขั้น 2</button>
+        </div>
+        <div id="cal-box-dog" class="cal-step-box">
+          <strong>ขั้นที่ 3: เห่า "โฮ่ง!" 3 ครั้ง</strong>
+          <span>วัดแรงเห่าสั้นๆ ภายใน 6 วิ (barkThreshold)</span>
+          <button id="btn-cal-dog" type="button" class="btn btn-sm">ทดสอบขั้น 3</button>
+        </div>
+      </div>
+
+      <div class="meter-track" style="height:14px; margin-bottom:8px;">
+        <div id="cal-progress-bar" class="meter-fill cal"></div>
+      </div>
+      <div id="cal-status-text" style="font-size:0.9rem; color:var(--muted); margin-bottom:12px;">
+        กด "เริ่มคาลิเบรตครบ 3 ขั้นตอน" หรือทดสอบทีละขั้นได้เลย (ใช้ได้ทั้งไมค์จริงและปุ่มจำลอง)
+      </div>
+
+      <div class="controls-row">
+        <button id="btn-cal-run-all" type="button" class="btn btn-good">เริ่มคาลิเบรตครบ 3 ขั้นตอน</button>
+        <button id="btn-cal-save" type="button" class="btn btn-primary">บันทึกลง localStorage</button>
+        <button id="btn-cal-clear" type="button" class="btn">ล้างค่าที่บันทึก</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/lab.js"></script>
+</body>
+</html>
