@@ -14,7 +14,7 @@ const ANALYSER_FFT_SIZE = 1024;
 const SUSTAIN_RAMP_SEC = 2.2;
 const SUSTAIN_DECAY_SEC = 0.65;
 const MAX_COMBO_STACKS = 5;
-const DEKVAN_BAR_DRAIN_PER_SEC = 0.38;
+const DEKVAN_BAR_DRAIN_PER_SEC = 3.8;
 const DEKVAN_BAR_SIM_FILL_PER_SEC = 2.0;
 
 function clamp(value, min, max) {
