@@ -4,7 +4,7 @@ function clamp(value, min, max) {
 
 /**
  * Procedural Web Audio synthesizer for motorbike engine rev, bark pops,
- * countdown beeps, and win/lose jingles. No external audio assets required.
+ * skills (Leap, Wheelie, Superman), countdown beeps, and win/lose jingles.
  */
 export class SfxEngine {
   constructor() {
@@ -108,10 +108,6 @@ export class SfxEngine {
     return this._muted;
   }
 
-  /**
-   * Modulate procedural motorbike engine rev by speedRatio (0..1+).
-   * In 'speaker' mode during active race, engine SFX is muted to prevent mic feedback.
-   */
   updateEngine(speedRatio = 0, isRacing = false) {
     this._lastSpeedRatio = clamp(Number(speedRatio) || 0, 0, 1.5);
     this._lastIsRacing = Boolean(isRacing);
@@ -147,9 +143,6 @@ export class SfxEngine {
     this._engineGain.gain.setTargetAtTime(targetGain, now, 0.04);
   }
 
-  /**
-   * Play countdown beep for 3, 2, 1, or 0/'GO'.
-   */
   playCountdown(n) {
     if (this._muted) return;
     const ctx = this._ensureContext();
@@ -166,25 +159,20 @@ export class SfxEngine {
     }
   }
 
-  /**
-   * Play percussive bark pop SFX; adds a bright harmonic chime on rhythmic barks.
-   */
-  playBark(isRhythmic = false) {
+  playBark(isCombo = false) {
     if (this._muted) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._masterGain) return;
 
     const now = ctx.currentTime;
-
-    // Punchy low-mid bark pop
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.setValueAtTime(isCombo ? 410 : 340, now);
     osc.frequency.exponentialRampToValueAtTime(125, now + 0.09);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.3, now + 0.01);
+    gain.gain.linearRampToValueAtTime(isCombo ? 0.34 : 0.28, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);
@@ -192,24 +180,66 @@ export class SfxEngine {
     osc.start(now);
     osc.stop(now + 0.11);
 
-    // Short breathy noise snap
     this._playNoiseBurst(ctx, now, 0.065, 950, 0.16);
 
-    if (isRhythmic) {
-      this._playTone(ctx, 660, 'sine', now + 0.01, 0.08, 0.14);
-      this._playTone(ctx, 880, 'sine', now + 0.05, 0.11, 0.14);
+    if (isCombo) {
+      this._playTone(ctx, 660, 'sine', now + 0.01, 0.08, 0.15);
+      this._playTone(ctx, 880, 'sine', now + 0.05, 0.11, 0.15);
     }
   }
 
-  /**
-   * Play win or lose procedural jingle.
-   */
+  playLeap() {
+    if (this._muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._masterGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.18);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain);
+    gain.connect(this._masterGain);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  }
+
+  playWheelie() {
+    if (this._muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._masterGain) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.2, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    osc.connect(gain);
+    gain.connect(this._masterGain);
+    osc.start(now);
+    osc.stop(now + 0.33);
+  }
+
+  playSuperman() {
+    if (this._muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx || !this._masterGain) return;
+    const now = ctx.currentTime;
+    this._playTone(ctx, 520, 'triangle', now, 0.09, 0.18);
+    this._playTone(ctx, 780, 'triangle', now + 0.06, 0.14, 0.2);
+  }
+
   playResult(won) {
     if (this._muted) return;
     const ctx = this._ensureContext();
     if (!ctx || !this._masterGain) return;
 
-    // Silence engine rev when match finishes
     this.updateEngine(0, false);
 
     const now = ctx.currentTime;

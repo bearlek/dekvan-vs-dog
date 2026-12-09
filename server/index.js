@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server as SocketIOServer } from 'socket.io';
-import { GAME_CONFIG } from '../shared/constants.js';
+import { GAME_CONFIG, SKINS } from '../shared/constants.js';
 import { BotController, GameEngine } from '../shared/gameEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,6 +11,35 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEKVAN_SKIN_IDS = Object.keys(SKINS.dekvan);
+const DOG_SKIN_IDS = Object.keys(SKINS.dog);
+
+function sanitizeSkinSelection(skins = {}) {
+  const dekvan = DEKVAN_SKIN_IDS.includes(skins?.dekvan)
+    ? skins.dekvan
+    : 'pink_drag';
+  const dog = DOG_SKIN_IDS.includes(skins?.dog) ? skins.dog : 'stray';
+  return { dekvan, dog };
+}
+
+function randomSkinForRole(role) {
+  const list = role === 'dekvan' ? DEKVAN_SKIN_IDS : DOG_SKIN_IDS;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function resolveMatchSkins(players) {
+  const dekvanPlayer = players.find((p) => p.role === 'dekvan');
+  const dogPlayer = players.find((p) => p.role === 'dog');
+
+  const dekvanSkin = dekvanPlayer?.isBot
+    ? randomSkinForRole('dekvan')
+    : sanitizeSkinSelection(dekvanPlayer?.skins).dekvan;
+  const dogSkin = dogPlayer?.isBot
+    ? randomSkinForRole('dog')
+    : sanitizeSkinSelection(dogPlayer?.skins).dog;
+
+  return { dekvan: dekvanSkin, dog: dogSkin };
+}
 
 function generateRoomCode(existingRooms) {
   for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -47,8 +76,9 @@ export function createAppServer(options = {}) {
   app.use('/shared', express.static(path.join(ROOT_DIR, 'shared')));
   app.use(express.static(path.join(ROOT_DIR, 'public')));
 
-  const queue = [];
-  const privateRooms = new Map(); // code -> { code, hostSocketId, createdAt }
+  const queue = []; // array of socketId
+  const socketSkins = new Map(); // socketId -> { dekvan, dog }
+  const privateRooms = new Map(); // code -> { code, hostSocketId, hostSkins, createdAt }
   const matches = new Map(); // roomId -> match state
   const socketToMatch = new Map(); // socketId -> roomId
   const socketToRoomCode = new Map(); // socketId -> waiting private room code
@@ -102,10 +132,13 @@ export function createAppServer(options = {}) {
       dekvanPos: Number(state.dekvan.pos.toFixed(1)),
       dogPos: Number(state.dog.pos.toFixed(1)),
       dekvanMaxSpeed: Number(match.stats.dekvanMaxSpeed.toFixed(1)),
+      dekvanSupermanCount: match.engine.dekvan.supermanCount,
+      dekvanWheelieCount: match.engine.dekvan.wheelieCount,
       dogMaxSpeed: Number(match.stats.dogMaxSpeed.toFixed(1)),
       dogMaxCombo: match.stats.dogMaxCombo,
-      dogBarkCount: match.stats.dogBarkCount,
-      dogRhythmicBarks: match.stats.dogRhythmicBarks,
+      dogBarkCount: match.engine.dog.barkCount,
+      dogComboBarks: match.engine.dog.comboBarkCount,
+      dogLeapCount: match.engine.dog.leapCount,
     };
   }
 
@@ -113,21 +146,31 @@ export function createAppServer(options = {}) {
     return {
       elapsedMs: Math.round(state.elapsedMs),
       trackLength: state.trackLength,
+      winner: state.winner,
+      winReason: state.winReason,
       dekvan: {
         pos: Number(state.dekvan.pos.toFixed(2)),
         speed: Number(state.dekvan.speed.toFixed(2)),
         sustain: Number(state.dekvan.sustain.toFixed(3)),
         active: state.dekvan.active ? 1 : 0,
+        loud: state.dekvan.loud ? 1 : 0,
+        supermanMs: Math.round(state.dekvan.supermanMs),
+        supermanCooldownMs: Math.round(state.dekvan.supermanCooldownMs),
+        continuousSustainSec: Number(state.dekvan.continuousSustainSec.toFixed(2)),
+        wheelieReady: state.dekvan.wheelieReady ? 1 : 0,
+        wheelieMs: Math.round(state.dekvan.wheelieMs),
       },
       dog: {
         pos: Number(state.dog.pos.toFixed(2)),
         speed: Number(state.dog.speed.toFixed(2)),
         stamina: Number(state.dog.stamina.toFixed(2)),
         maxStamina: state.dog.maxStamina,
-        rhythmCombo: state.dog.rhythmCombo,
-        isRhythmic: state.dog.isRhythmic ? 1 : 0,
+        comboStacks: state.dog.comboStacks,
+        isCombo: state.dog.isCombo ? 1 : 0,
         exhaustedMs: Math.round(state.dog.exhaustedMs),
-        lastBarkMs: state.dog.lastBarkMs !== null ? Math.round(state.dog.lastBarkMs) : null,
+        lastBarkMs:
+          state.dog.lastBarkMs !== null ? Math.round(state.dog.lastBarkMs) : null,
+        leapMs: Math.round(state.dog.leapMs),
       },
     };
   }
@@ -158,12 +201,11 @@ export function createAppServer(options = {}) {
       match.bot.reset();
     }
     match.readyForRematch.clear();
+    match.skins = resolveMatchSkins(match.players);
     match.stats = {
       dekvanMaxSpeed: 0,
       dogMaxSpeed: 0,
       dogMaxCombo: 0,
-      dogBarkCount: 0,
-      dogRhythmicBarks: 0,
     };
 
     for (const player of match.players) {
@@ -176,6 +218,7 @@ export function createAppServer(options = {}) {
             mode: match.mode,
             countdownMs,
             opponentType: match.mode === 'bot' ? 'bot' : 'human',
+            skins: match.skins,
           });
         }
       }
@@ -209,10 +252,8 @@ export function createAppServer(options = {}) {
         );
         match.stats.dogMaxCombo = Math.max(
           match.stats.dogMaxCombo,
-          state.dog.rhythmCombo
+          state.dog.comboStacks
         );
-        match.stats.dogBarkCount = match.engine.dog.barkCount;
-        match.stats.dogRhythmicBarks = match.engine.dog.rhythmicBarkCount;
 
         io.to(match.roomId).emit('game:state', serializeState(state));
 
@@ -238,6 +279,7 @@ export function createAppServer(options = {}) {
       countdownTimer: null,
       tickTimer: null,
       readyForRematch: new Set(),
+      skins: resolveMatchSkins(players),
       stats: null,
     };
 
@@ -284,7 +326,6 @@ export function createAppServer(options = {}) {
       leavingPlayer.socketId = null;
     }
     if (isDisconnect && match.phase === 'finished') {
-      // Notify remaining player that rematch is no longer possible if they are still in room
       if (!remainingHuman) {
         cleanupMatch(roomId);
       }
@@ -294,11 +335,15 @@ export function createAppServer(options = {}) {
   io.on('connection', (socket) => {
     let lastDekvanInputAt = 0;
     let lastDekvanActive = null;
+    let lastDekvanLoud = null;
     let lastBarkInputAt = 0;
+    let lastSkillInputAt = 0;
 
-    socket.on('queue:join', () => {
+    socket.on('queue:join', (payload = {}) => {
       if (socketToMatch.has(socket.id)) return;
       removeWaitingRoom(socket);
+      socketSkins.set(socket.id, sanitizeSkinSelection(payload?.skins));
+
       if (!queue.includes(socket.id)) {
         queue.push(socket.id);
       }
@@ -328,8 +373,18 @@ export function createAppServer(options = {}) {
         createMatch({
           mode: 'queue',
           players: [
-            { socketId: idA, role: aIsDekvan ? 'dekvan' : 'dog', isBot: false },
-            { socketId: idB, role: aIsDekvan ? 'dog' : 'dekvan', isBot: false },
+            {
+              socketId: idA,
+              role: aIsDekvan ? 'dekvan' : 'dog',
+              isBot: false,
+              skins: socketSkins.get(idA),
+            },
+            {
+              socketId: idB,
+              role: aIsDekvan ? 'dog' : 'dekvan',
+              isBot: false,
+              skins: socketSkins.get(idB),
+            },
           ],
         });
       } else {
@@ -341,17 +396,21 @@ export function createAppServer(options = {}) {
       removeFromQueue(socket);
     });
 
-    socket.on('room:create', () => {
+    socket.on('room:create', (payload = {}) => {
       if (socketToMatch.has(socket.id)) {
         handlePlayerLeaveMatch(socket);
       }
       removeFromQueue(socket);
       removeWaitingRoom(socket);
 
+      const hostSkins = sanitizeSkinSelection(payload?.skins);
+      socketSkins.set(socket.id, hostSkins);
+
       const code = generateRoomCode(privateRooms);
       privateRooms.set(code, {
         code,
         hostSocketId: socket.id,
+        hostSkins,
         createdAt: Date.now(),
       });
       socketToRoomCode.set(socket.id, code);
@@ -388,6 +447,9 @@ export function createAppServer(options = {}) {
       privateRooms.delete(code);
       socketToRoomCode.delete(room.hostSocketId);
 
+      const guestSkins = sanitizeSkinSelection(payload?.skins);
+      socketSkins.set(socket.id, guestSkins);
+
       const hostIsDekvan = Math.random() < 0.5;
       createMatch({
         mode: 'private',
@@ -396,11 +458,13 @@ export function createAppServer(options = {}) {
             socketId: room.hostSocketId,
             role: hostIsDekvan ? 'dekvan' : 'dog',
             isBot: false,
+            skins: room.hostSkins,
           },
           {
             socketId: socket.id,
             role: hostIsDekvan ? 'dog' : 'dekvan',
             isBot: false,
+            skins: guestSkins,
           },
         ],
       });
@@ -412,6 +476,9 @@ export function createAppServer(options = {}) {
       }
       removeFromQueue(socket);
       removeWaitingRoom(socket);
+
+      const humanSkins = sanitizeSkinSelection(payload?.skins);
+      socketSkins.set(socket.id, humanSkins);
 
       const pref = payload?.preferredRole;
       const humanRole =
@@ -425,7 +492,7 @@ export function createAppServer(options = {}) {
       createMatch({
         mode: 'bot',
         players: [
-          { socketId: socket.id, role: humanRole, isBot: false },
+          { socketId: socket.id, role: humanRole, isBot: false, skins: humanSkins },
           { socketId: null, role: botRole, isBot: true },
         ],
       });
@@ -441,17 +508,22 @@ export function createAppServer(options = {}) {
       if (!player || player.role !== 'dekvan') return;
 
       const active = Boolean(payload?.active);
+      const loud = active && Boolean(payload?.loud);
       const now = Date.now();
-      // Allow state transitions immediately, rate-limit repeated identical packets
-      if (active === lastDekvanActive && now - lastDekvanInputAt < 16) {
+      if (
+        active === lastDekvanActive &&
+        loud === lastDekvanLoud &&
+        now - lastDekvanInputAt < 16
+      ) {
         return;
       }
       lastDekvanInputAt = now;
       lastDekvanActive = active;
-      match.engine.setDekVanInput(active, match.engine.elapsedMs);
+      lastDekvanLoud = loud;
+      match.engine.setDekVanInput(active, match.engine.elapsedMs, loud);
     });
 
-    socket.on('input:bark', () => {
+    socket.on('input:bark', (payload = {}) => {
       const roomId = socketToMatch.get(socket.id);
       if (!roomId) return;
       const match = matches.get(roomId);
@@ -465,7 +537,30 @@ export function createAppServer(options = {}) {
         return;
       }
       lastBarkInputAt = now;
-      match.engine.triggerDogBark(match.engine.elapsedMs);
+      match.engine.triggerDogBark(
+        match.engine.elapsedMs,
+        Boolean(payload?.isCombo)
+      );
+    });
+
+    socket.on('input:skill', () => {
+      const roomId = socketToMatch.get(socket.id);
+      if (!roomId) return;
+      const match = matches.get(roomId);
+      if (!match || match.phase !== 'racing') return;
+
+      const player = match.players.find((p) => p.socketId === socket.id);
+      if (!player) return;
+
+      const now = Date.now();
+      if (now - lastSkillInputAt < 120) return;
+      lastSkillInputAt = now;
+
+      if (player.role === 'dog') {
+        match.engine.triggerDogLeap(match.engine.elapsedMs);
+      } else if (player.role === 'dekvan') {
+        match.engine.triggerDekVanWheelie(match.engine.elapsedMs);
+      }
     });
 
     socket.on('game:rematch', () => {
@@ -501,6 +596,7 @@ export function createAppServer(options = {}) {
     });
 
     socket.on('disconnect', () => {
+      socketSkins.delete(socket.id);
       removeFromQueue(socket);
       removeWaitingRoom(socket);
       handlePlayerLeaveMatch(socket, true);

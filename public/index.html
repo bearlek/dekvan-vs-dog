@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>เด็กแว้น vs หมาปากซอย — Voice Chase Game</title>
+  <title>เด็กแว้น vs หมาปากซอย v2 — Voice Chase Game</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -11,10 +11,10 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Header / Navigation -->
+    <!-- Top Header -->
     <header class="top-bar">
       <div class="brand">
-        <span class="brand-badge">VOICE PVP</span>
+        <span class="brand-badge">VOICE PVP v2</span>
         <h1 class="brand-title">เด็กแว้น <span class="vs-pill">VS</span> หมาปากซอย</h1>
       </div>
       <div class="top-actions">
@@ -38,19 +38,18 @@
 
     <!-- Main Stage Wrapper -->
     <main class="stage-layout">
-      <!-- 16:9 Canvas Stage (Always on top in mobile portrait, centered on desktop) -->
       <section class="canvas-stage" aria-label="สนามแข่งซอยไทย">
         <canvas id="gameCanvas" width="960" height="540"></canvas>
 
-        <!-- Lobby Overlay inside Stage (or full view on small screens via CSS) -->
+        <!-- Lobby Overlay -->
         <div id="lobbyOverlay" class="stage-overlay lobby-overlay">
           <div class="lobby-card">
             <div class="lobby-hero">
               <div class="hero-roles">
-                <span class="role-tag dekvan">🏍️ เด็กแว้น: ลากเสียง "แง๊นนน!"</span>
-                <span class="role-tag dog">🐕 หมาปากซอย: เห่า "โฮ่ง!" เป็นจังหวะ</span>
+                <span class="role-tag dekvan">🏍️ เด็กแว้น: แง๊น 3 วิ ยกล้อ / ตะโกนดัง นอนขับหลบหมา!</span>
+                <span class="role-tag dog">🐕 หมาจร: เห่าแตะเส้นคอมโบ 5 สแตก กดโดดงับกลางอากาศ!</span>
               </div>
-              <p class="lobby-subtitle">แข่งไล่กวดท้ายซอยด้วยเสียงจริง 1,000 เมตร!</p>
+              <p class="lobby-subtitle">ซิ่งหนีให้ถึงแยกไฟแดง 1,000 ม. หรือหมาแตะท้ายรถโครงไก่ = จบเกมทันที!</p>
             </div>
 
             <!-- Calibration & Mic Status Bar -->
@@ -64,16 +63,26 @@
               </button>
             </div>
 
+            <!-- Skin Picker Strip -->
+            <div class="skin-strip">
+              <div class="skin-group">
+                <span class="skin-group-label">🏍️ สกินโครงไก่:</span>
+                <div id="dekvanSkinList" class="skin-chips"></div>
+              </div>
+              <div class="skin-group">
+                <span class="skin-group-label">🐕 สกินหมาจร:</span>
+                <div id="dogSkinList" class="skin-chips"></div>
+              </div>
+            </div>
+
             <!-- Mode Selector Grid -->
             <div class="mode-grid">
-              <!-- Quick Match -->
               <div class="mode-card">
                 <h3>⚡ สุ่มจับคู่ (Quick Match)</h3>
                 <p>เจอผู้เล่นออนไลน์แบบสุ่มบทบาท</p>
                 <button id="btnQuickMatch" class="btn btn-primary btn-block" type="button">สุ่มจับคู่ออนไลน์</button>
               </div>
 
-              <!-- Private Room -->
               <div class="mode-card">
                 <h3>🔑 ห้องส่วนตัว (Private Room)</h3>
                 <p>สร้างรหัส 4 ตัว หรือใส่รหัสเพื่อดวลกับเพื่อน</p>
@@ -86,25 +95,23 @@
                 </div>
               </div>
 
-              <!-- VS Bot (Server) -->
               <div class="mode-card">
                 <h3>🤖 แข่งกับบอท (VS Bot)</h3>
                 <p>เลือกบทบาทที่อยากเล่น แล้วดวลกับ AI บนเซิร์ฟเวอร์</p>
                 <div class="role-picker">
                   <label class="radio-pill"><input type="radio" name="botRole" value="random" checked /> สุ่ม</label>
                   <label class="radio-pill"><input type="radio" name="botRole" value="dekvan" /> เด็กแว้น</label>
-                  <label class="radio-pill"><input type="radio" name="botRole" value="dog" /> หมาปากซอย</label>
+                  <label class="radio-pill"><input type="radio" name="botRole" value="dog" /> หมาจร</label>
                 </div>
                 <button id="btnStartBot" class="btn btn-primary btn-block" type="button">เริ่มแข่ง VS Bot</button>
               </div>
 
-              <!-- Local Practice (Phase 3 Offline) -->
               <div class="mode-card">
                 <h3>🏠 ฝึกซ้อมออฟไลน์ (Local Practice)</h3>
                 <p>รัน GameEngine ในเครื่องทันที ไม่ต้องพึ่งเน็ต</p>
                 <div class="role-picker">
                   <label class="radio-pill"><input type="radio" name="localRole" value="dekvan" checked /> เด็กแว้น</label>
-                  <label class="radio-pill"><input type="radio" name="localRole" value="dog" /> หมาปากซอย</label>
+                  <label class="radio-pill"><input type="radio" name="localRole" value="dog" /> หมาจร</label>
                 </div>
                 <button id="btnStartLocal" class="btn btn-outline btn-block" type="button">ฝึกซ้อมออฟไลน์</button>
               </div>
@@ -114,7 +121,7 @@
           </div>
         </div>
 
-        <!-- Waiting / Queue / Private Room Overlay -->
+        <!-- Waiting Overlay -->
         <div id="waitingOverlay" class="stage-overlay waiting-overlay hidden">
           <div class="modal-card compact">
             <div class="spinner"></div>
@@ -145,14 +152,17 @@
         </div>
       </section>
 
-      <!-- Active Race HUD / Mobile Bottom Panel -->
-      <section id="raceHud" class="race-hud hidden" aria-label="แผงควบคุมเสียง">
+      <!-- Active Race HUD -->
+      <section id="raceHud" class="race-hud hidden" aria-label="แผงควบคุมเสียงและสกิล">
         <div class="hud-top-row">
           <div class="role-prompt-box">
             <span id="hudRoleBadge" class="hud-role-badge">🏍️ เด็กแว้น</span>
-            <p id="hudRolePrompt" class="hud-prompt">ลากเสียง "แง๊นนนน!" ต่อเนื่อง เพื่อเร่งเครื่องหนี</p>
+            <p id="hudRolePrompt" class="hud-prompt">ลาก "แง๊นนน!" 3 วิเพื่อยกล้อ / ตะโกนดังแตะเส้นเพื่อ "นอนขับ" หลบหมา!</p>
           </div>
           <div class="hud-quick-controls">
+            <button id="btnSkillAction" class="btn btn-sm btn-skill" type="button" disabled>
+              ⚡ สกิล: กำลังชาร์จ
+            </button>
             <button id="btnHudMicToggle" class="btn btn-sm btn-secondary" type="button">🎙️ เปิดไมค์</button>
             <button id="btnHudLeave" class="btn btn-sm btn-danger" type="button">ออก</button>
           </div>
@@ -162,12 +172,13 @@
         <div class="meters-grid">
           <div class="meter-block">
             <div class="meter-label-row">
-              <span>🎙️ ระดับเสียงไมค์ (200Hz–3kHz)</span>
+              <span id="micMeterTitle">🎙️ เสียงไมค์ · เส้นขาว=ปกติ / เส้นแดง=คอมโบ-นอนขับ</span>
               <span id="micLevelText">0%</span>
             </div>
             <div class="meter-track large-track">
               <div id="micLevelFill" class="meter-fill mic-fill"></div>
-              <div id="micThresholdMarker" class="threshold-marker" title="Threshold"></div>
+              <div id="micThresholdMarker" class="threshold-marker" title="เกณฑ์ปกติ"></div>
+              <div id="micHighMarker" class="threshold-marker high-marker" title="เส้นคอมโบ / นอนขับ"></div>
             </div>
           </div>
 
@@ -182,10 +193,11 @@
           </div>
         </div>
 
-        <!-- Live Combo / Exhaust / Speed Pill Row -->
+        <!-- Live Telemetry Pills -->
         <div class="hud-telemetry-row">
           <span id="hudSpeedPill" class="telemetry-pill">ความเร็ว: 0</span>
           <span id="hudExtraPill" class="telemetry-pill">สถานะ: พร้อม</span>
+          <span id="hudSkillPill" class="telemetry-pill">สกิล: 0%</span>
           <span id="hudConnPill" class="telemetry-pill">โหมด: ออนไลน์</span>
         </div>
 
@@ -193,14 +205,20 @@
         <div class="sim-controls-box">
           <div class="sim-header">
             <span class="sim-title">⌨️ โหมดจำลองเสียง (กรณีไม่มีไมค์)</span>
-            <span class="sim-hint" id="simKeyHint">กดค้าง Spacebar เพื่อแง๊นนน / เคาะ Spacebar เพื่อเห่า</span>
+            <span class="sim-hint" id="simKeyHint">Spacebar = เสียงปกติ · E / ↑ = กดสกิล</span>
           </div>
           <div class="sim-buttons">
             <button id="btnSimDekVan" class="btn btn-sim-dekvan" type="button">
-              🏍️ กดค้าง: แง๊นนนน!
+              🏍️ กดค้าง: แง๊นปกติ
+            </button>
+            <button id="btnSimDekVanLoud" class="btn btn-sim-dekvan-loud" type="button">
+              ⚡ กดค้าง: แง๊นดัง (นอนขับ)
             </button>
             <button id="btnSimBark" class="btn btn-sim-bark" type="button">
-              🐕 แตะ: โฮ่ง!
+              🐕 แตะ: โฮ่ง! ปกติ
+            </button>
+            <button id="btnSimBarkCombo" class="btn btn-sim-bark-combo" type="button">
+              🔥 แตะ: โฮ่งดัง! (คอมโบ)
             </button>
           </div>
         </div>
@@ -243,7 +261,6 @@
     </div>
   </div>
 
-  <!-- Socket.IO client served by server -->
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="/js/app.js"></script>
 </body>

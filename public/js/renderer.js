@@ -1,7 +1,6 @@
+import { GAME_CONFIG, SKINS } from '/shared/constants.js';
+
 export class SoiRenderer {
-  /**
-   * @param {HTMLCanvasElement} canvas
-   */
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -14,10 +13,10 @@ export class SoiRenderer {
     this.barkEffects = [];
     this.sweatParticles = [];
     this.lastBarkStamp = null;
+    this.barkAnimTimer = 0;
     this.lastTimeMs = performance.now();
     this.animClock = 0;
 
-    // Seed decorative flying papers so the soi feels alive
     for (let i = 0; i < 6; i++) {
       this.paperParticles.push({
         x: Math.random() * 960,
@@ -46,27 +45,19 @@ export class SoiRenderer {
     this.barkEffects = [];
     this.sweatParticles = [];
     this.lastBarkStamp = null;
+    this.barkAnimTimer = 0;
   }
 
-  /**
-   * Trigger visual bark shockwave + comic pop.
-   * @param {boolean} isRhythmic
-   * @param {number} combo
-   */
-  triggerBarkEffect(isRhythmic = false, combo = 0) {
+  triggerBarkEffect(isCombo = false, comboStacks = 0) {
+    this.barkAnimTimer = 0.34;
     this.barkEffects.push({
       age: 0,
       maxAge: 0.55,
-      isRhythmic,
-      combo,
+      isCombo,
+      comboStacks,
     });
   }
 
-  /**
-   * Main frame render.
-   * @param {object} state - Game state from GameEngine or NetClient
-   * @param {object} opts - { myRole, countdownValue, countdownText, nowMs }
-   */
   render(state, opts = {}) {
     const ctx = this.ctx;
     const W = this.logicalWidth;
@@ -75,34 +66,46 @@ export class SoiRenderer {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTimeMs) / 1000));
     this.lastTimeMs = nowMs;
     this.animClock += dt;
+    if (this.barkAnimTimer > 0) {
+      this.barkAnimTimer = Math.max(0, this.barkAnimTimer - dt);
+    }
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    const trackLength = state?.trackLength || 1000;
-    const dekvan = state?.dekvan || { pos: 220, speed: 0, sustain: 0, active: false };
+    const trackLength = state?.trackLength || GAME_CONFIG.TRACK_LENGTH;
+    const dekvan = state?.dekvan || {
+      pos: GAME_CONFIG.DEKVAN_START,
+      speed: 0,
+      sustain: 0,
+      active: false,
+      supermanMs: 0,
+      wheelieMs: 0,
+    };
     const dog = state?.dog || {
-      pos: 0,
+      pos: GAME_CONFIG.DOG_START,
       speed: 0,
       stamina: 100,
       maxStamina: 100,
-      rhythmCombo: 0,
-      isRhythmic: false,
+      comboStacks: 0,
+      isCombo: false,
       exhaustedMs: 0,
-      lastBarkMs: 0,
+      lastBarkMs: null,
+      leapMs: 0,
     };
 
-    // Detect bark from state snapshot
+    const dekvanSkin = SKINS.dekvan[opts.skins?.dekvan] || SKINS.dekvan.pink_drag;
+    const dogSkin = SKINS.dog[opts.skins?.dog] || SKINS.dog.stray;
+
     if (
       dog.lastBarkMs !== null &&
       dog.lastBarkMs !== undefined &&
       dog.lastBarkMs !== this.lastBarkStamp
     ) {
-      this.triggerBarkEffect(Boolean(dog.isRhythmic), dog.rhythmCombo || 0);
+      this.triggerBarkEffect(Boolean(dog.isCombo), dog.comboStacks || 0);
       this.lastBarkStamp = dog.lastBarkMs;
     }
 
-    // World-to-screen mapping
     const pxPerUnit = 2.25;
     const myRole = opts.myRole || 'dekvan';
     const gap = dekvan.pos - dog.pos;
@@ -117,26 +120,36 @@ export class SoiRenderer {
     }
     cameraWorldX = Math.max(120, Math.min(trackLength - 60, cameraWorldX));
 
-    const worldToScreenX = (worldPos) => W * 0.5 + (worldPos - cameraWorldX) * pxPerUnit;
+    const worldToScreenX = (worldPos) =>
+      W * 0.5 + (worldPos - cameraWorldX) * pxPerUnit;
 
-    // 1. Sky & Sunset Backdrop
     this._drawSky(ctx, W, H, cameraWorldX);
-
-    // 2. Parallax Shophouses, Corrugated Fences & Thai Street Props
     this._drawShophouses(ctx, W, H, cameraWorldX * pxPerUnit);
-
-    // 3. Thai Power Poles & Tangled Wires
     this._drawPowerPoles(ctx, W, H, cameraWorldX * pxPerUnit);
 
-    // 4. Asphalt Road, Sidewalk, Distance Markers & Finish Line
-    this._drawRoad(ctx, W, H, cameraWorldX, pxPerUnit, trackLength, worldToScreenX);
+    const isRedLight = state?.status === 'finished' && state?.winReason === 'redlight';
+    this._drawRoad(
+      ctx,
+      W,
+      H,
+      cameraWorldX,
+      pxPerUnit,
+      trackLength,
+      worldToScreenX,
+      isRedLight
+    );
 
-    // 5. Update & Draw Particles (Smoke, Paper, Speed Lines)
     const dekvanScreenX = worldToScreenX(dekvan.pos);
     const dogScreenX = worldToScreenX(dog.pos);
-    this._updateParticles(dt, dekvan, dog, dekvanScreenX, dogScreenX, state?.status === 'racing');
+    this._updateParticles(
+      dt,
+      dekvan,
+      dog,
+      dekvanScreenX,
+      dogScreenX,
+      state?.status === 'racing'
+    );
 
-    // Speed lines when Dek Van or Dog is sprinting fast
     const maxSpeed = Math.max(dekvan.speed || 0, dog.speed || 0);
     if (maxSpeed > 45 && state?.status === 'racing') {
       this._drawSpeedLines(ctx, W, H, maxSpeed);
@@ -145,18 +158,26 @@ export class SoiRenderer {
     this._drawPaperParticles(ctx);
     this._drawSmokeParticles(ctx);
 
-    // 6. Draw Racers (Dog then Dek Van)
     const roadY = 420;
-    this._drawSoiDog(ctx, dogScreenX, roadY + 12, dog, dt);
-    this._drawDekVan(ctx, dekvanScreenX, roadY, dekvan);
+    const isCaught = state?.status === 'finished' && state?.winReason === 'caught';
 
-    // 7. Offscreen Rival Indicator if far apart
-    this._drawOffscreenIndicators(ctx, W, dekvanScreenX, dogScreenX, dekvan.pos, dog.pos);
+    if (isCaught) {
+      this._drawCaughtLegAnimation(ctx, dekvanScreenX, roadY, dekvanSkin, dogSkin);
+    } else {
+      this._drawSoiDog(ctx, dogScreenX, roadY + 14, dog, dogSkin, isRedLight);
+      this._drawDekVan(ctx, dekvanScreenX, roadY, dekvan, dekvanSkin);
+    }
 
-    // 8. Top Race Progress Bar
+    this._drawOffscreenIndicators(
+      ctx,
+      W,
+      dekvanScreenX,
+      dogScreenX,
+      dekvan.pos,
+      dog.pos
+    );
     this._drawProgressBar(ctx, W, dog.pos, dekvan.pos, trackLength, myRole);
 
-    // 9. Countdown Overlay (3 - 2 - 1 - GO!)
     if (state?.status === 'countdown' || opts.countdownText) {
       this._drawCountdownOverlay(ctx, W, H, opts.countdownText || '3');
     }
@@ -171,8 +192,7 @@ export class SoiRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, 360);
 
-    // Glowing late-afternoon sun
-    const sunX = 760 - (cameraWorldX * 0.06) % 200;
+    const sunX = 760 - ((cameraWorldX * 0.06) % 200);
     const sunY = 120;
     const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 120);
     sunGlow.addColorStop(0, 'rgba(255, 243, 176, 0.95)');
@@ -183,14 +203,12 @@ export class SoiRenderer {
     ctx.arc(sunX, sunY, 120, 0, Math.PI * 2);
     ctx.fill();
 
-    // Distant Bangkok skyline / wat roof silhouettes
     const parallaxFar = (cameraWorldX * 0.25) % 320;
     ctx.fillStyle = '#331c3d';
     for (let x = -parallaxFar - 320; x < W + 320; x += 320) {
       ctx.fillRect(x + 15, 215, 65, 145);
       ctx.fillRect(x + 95, 185, 50, 175);
       ctx.fillRect(x + 165, 230, 80, 130);
-      // Temple spire silhouette
       ctx.beginPath();
       ctx.moveTo(x + 275, 168);
       ctx.lineTo(x + 295, 240);
@@ -215,7 +233,6 @@ export class SoiRenderer {
       for (const shop of shops) {
         const topY = 345 - shop.h;
         if (shop.fence) {
-          // Corrugated zinc fence
           ctx.fillStyle = '#5c6773';
           ctx.fillRect(curX, 245, shop.w - 6, 100);
           ctx.strokeStyle = '#3c4550';
@@ -230,21 +247,18 @@ export class SoiRenderer {
           ctx.lineWidth = 2.5;
           ctx.strokeRect(curX, 245, shop.w - 6, 100);
         } else {
-          // Shophouse body
           ctx.fillStyle = shop.wall;
           ctx.strokeStyle = '#14101f';
           ctx.lineWidth = 2.5;
           ctx.fillRect(curX, topY, shop.w - 6, shop.h);
           ctx.strokeRect(curX, topY, shop.w - 6, shop.h);
 
-          // Upper windows
           ctx.fillStyle = '#2d3142';
           ctx.fillRect(curX + 16, topY + 22, 34, 36);
           ctx.fillRect(curX + shop.w - 58, topY + 22, 34, 36);
           ctx.fillStyle = '#ffe082';
           ctx.fillRect(curX + 20, topY + 26, 12, 28);
 
-          // Awning (กันสาด)
           if (shop.awning) {
             ctx.fillStyle = shop.awning;
             ctx.beginPath();
@@ -257,7 +271,6 @@ export class SoiRenderer {
             ctx.stroke();
           }
 
-          // Thai shop sign
           ctx.fillStyle = '#fff8e1';
           ctx.fillRect(curX + 24, topY + 72, shop.w - 54, 26);
           ctx.strokeRect(curX + 24, topY + 72, shop.w - 54, 26);
@@ -266,7 +279,6 @@ export class SoiRenderer {
           ctx.textAlign = 'center';
           ctx.fillText(shop.sign, curX + (shop.w - 6) / 2, topY + 90);
 
-          // Roller shutter / doorway
           ctx.fillStyle = '#3f3b52';
           ctx.fillRect(curX + 22, 300, shop.w - 50, 45);
         }
@@ -279,28 +291,29 @@ export class SoiRenderer {
     const spacing = 260;
     const offset = (scrollPx * 0.78) % spacing;
 
-    // Tangled overhead wires spanning across poles
     ctx.strokeStyle = '#15121e';
     for (let x = -offset - spacing; x < W + spacing; x += spacing) {
       const nextX = x + spacing;
-      // 4 sagging wires with different sag curves
       const sags = [12, 22, 31, 18];
       sags.forEach((sag, idx) => {
         ctx.lineWidth = idx === 1 ? 2.6 : 1.6;
         ctx.beginPath();
         ctx.moveTo(x + 8, 92 + idx * 6);
-        ctx.quadraticCurveTo((x + nextX) / 2, 92 + idx * 6 + sag, nextX + 8, 92 + idx * 6);
+        ctx.quadraticCurveTo(
+          (x + nextX) / 2,
+          92 + idx * 6 + sag,
+          nextX + 8,
+          92 + idx * 6
+        );
         ctx.stroke();
       });
 
-      // Loop of tangled Thai cable coil near pole
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(x + 26, 114, 10, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Concrete power poles (เสาไฟฟ้า)
     for (let x = -offset - spacing; x < W + spacing; x += spacing) {
       ctx.fillStyle = '#7f8494';
       ctx.strokeStyle = '#14101f';
@@ -308,7 +321,6 @@ export class SoiRenderer {
       ctx.fillRect(x, 75, 16, 275);
       ctx.strokeRect(x, 75, 16, 275);
 
-      // Crossbar
       ctx.fillStyle = '#4e5261';
       ctx.fillRect(x - 14, 88, 44, 8);
       ctx.strokeRect(x - 14, 88, 44, 8);
@@ -316,14 +328,21 @@ export class SoiRenderer {
     }
   }
 
-  _drawRoad(ctx, W, H, cameraWorldX, pxPerUnit, trackLength, worldToScreenX) {
-    // Sidewalk
+  _drawRoad(
+    ctx,
+    W,
+    H,
+    cameraWorldX,
+    pxPerUnit,
+    trackLength,
+    worldToScreenX,
+    isRedLight
+  ) {
     ctx.fillStyle = '#c4b8a6';
     ctx.fillRect(0, 345, W, 24);
     ctx.fillStyle = '#998b79';
     ctx.fillRect(0, 366, W, 6);
 
-    // Curb blocks (red/white or black/white Thai curb)
     const curbOffset = (cameraWorldX * pxPerUnit) % 80;
     for (let x = -curbOffset - 80; x < W + 80; x += 80) {
       ctx.fillStyle = '#d93829';
@@ -332,21 +351,18 @@ export class SoiRenderer {
       ctx.fillRect(x + 40, 366, 40, 6);
     }
 
-    // Asphalt road
     const roadGrad = ctx.createLinearGradient(0, 372, 0, H);
     roadGrad.addColorStop(0, '#363344');
     roadGrad.addColorStop(1, '#23202d');
     ctx.fillStyle = roadGrad;
     ctx.fillRect(0, 372, W, H - 372);
 
-    // Road center dashed yellow line
     const dashOffset = (cameraWorldX * pxPerUnit) % 100;
     ctx.fillStyle = '#ffca3a';
     for (let x = -dashOffset - 100; x < W + 100; x += 100) {
       ctx.fillRect(x, 445, 52, 7);
     }
 
-    // Distance markers every 100m
     for (let m = 100; m < trackLength; m += 100) {
       const sx = worldToScreenX(m);
       if (sx < -60 || sx > W + 60) continue;
@@ -364,42 +380,89 @@ export class SoiRenderer {
       ctx.fillText(`${m}m`, sx, 312);
     }
 
-    // Finish line banner ("เส้นชัย")
+    // Traffic-light intersection ("แยกปากซอย — ติดไฟแดง!")
     const finishX = worldToScreenX(trackLength);
-    if (finishX > -120 && finishX < W + 140) {
-      // Checkered strip on road
-      const rows = 8;
-      const cell = 21;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < 2; c++) {
-          ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#14101f';
-          ctx.fillRect(finishX - 18 + c * cell, 372 + r * cell, cell, cell);
-        }
+    if (finishX > -140 && finishX < W + 180) {
+      this._drawTrafficIntersection(ctx, finishX, H, isRedLight);
+    }
+  }
+
+  _drawTrafficIntersection(ctx, finishX, H, isRedLight) {
+    // White crosswalk zebra stripes
+    ctx.fillStyle = 'rgba(248, 249, 250, 0.92)';
+    for (let y = 380; y < H - 12; y += 26) {
+      ctx.fillRect(finishX - 24, y, 48, 14);
+    }
+    // Red stop bar
+    ctx.fillStyle = isRedLight ? '#ff3b30' : '#ffbe2e';
+    ctx.fillRect(finishX - 30, 372, 6, H - 372);
+
+    // Pole & overhanging arm
+    ctx.fillStyle = '#495057';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(finishX - 7, 175, 14, 195);
+    ctx.strokeRect(finishX - 7, 175, 14, 195);
+
+    ctx.fillRect(finishX - 48, 175, 96, 12);
+    ctx.strokeRect(finishX - 48, 175, 96, 12);
+
+    // Intersection sign
+    ctx.fillStyle = '#1b4332';
+    ctx.fillRect(finishX - 54, 142, 108, 28);
+    ctx.strokeRect(finishX - 54, 142, 108, 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px "Kanit", "Noto Sans Thai", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isRedLight ? '🔴 ไฟแดง!' : '🚦 แยกปากซอย', finishX, 161);
+
+    // 3-light traffic signal box
+    ctx.fillStyle = '#1f222c';
+    ctx.beginPath();
+    ctx.roundRect(finishX - 18, 192, 36, 92, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    const redOn = isRedLight;
+    const yellowOn = !isRedLight && Math.sin(this.animClock * 5) > 0.7;
+    const greenOn = !isRedLight && !yellowOn;
+
+    const lights = [
+      { y: 210, on: redOn, onColor: '#ff3b30', offColor: '#4a1818' },
+      { y: 238, on: yellowOn, onColor: '#ffd60a', offColor: '#4a3d10' },
+      { y: 266, on: greenOn, onColor: '#30d158', offColor: '#133d20' },
+    ];
+    for (const l of lights) {
+      if (l.on) {
+        const glow = ctx.createRadialGradient(finishX, l.y, 2, finishX, l.y, 24);
+        glow.addColorStop(0, l.onColor);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(finishX, l.y, 24, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.fillStyle = l.on ? l.onColor : l.offColor;
+      ctx.beginPath();
+      ctx.arc(finishX, l.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-      // Banner poles
-      ctx.fillStyle = '#ffd166';
-      ctx.strokeStyle = '#14101f';
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(finishX - 8, 210, 12, 162);
-      ctx.strokeRect(finishX - 8, 210, 12, 162);
-
-      // Overhead Banner
-      ctx.fillStyle = '#ff3e7f';
-      ctx.fillRect(finishX - 68, 200, 136, 44);
-      ctx.strokeRect(finishX - 68, 200, 136, 44);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 22px "Kanit", "Noto Sans Thai", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('เส้นชัย', finishX, 230);
+    if (isRedLight) {
+      ctx.strokeStyle = 'rgba(255, 59, 48, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(finishX - 28, 372);
+      ctx.lineTo(finishX - 28, H);
+      ctx.stroke();
     }
   }
 
   _updateParticles(dt, dekvan, dog, dekvanX, dogX, isRacing) {
-    // Emit exhaust smoke from Dek Van tailpipe
     const speed = dekvan.speed || 0;
-    if (isRacing && (dekvan.active || speed > 25)) {
-      const spawnProb = dekvan.active ? 0.85 : 0.35;
+    if (isRacing && (dekvan.active || speed > 25 || (dekvan.wheelieMs || 0) > 0)) {
+      const spawnProb = dekvan.active || dekvan.wheelieMs > 0 ? 0.85 : 0.35;
       if (Math.random() < spawnProb) {
         this.smokeParticles.push({
           x: dekvanX - 54,
@@ -426,7 +489,6 @@ export class SoiRenderer {
       p.r += 16 * dt;
     }
 
-    // Update flying paper/dust
     const roadFlow = 40 + speed * 2.1;
     for (const paper of this.paperParticles) {
       paper.x -= (roadFlow + Math.abs(paper.vx)) * dt;
@@ -438,7 +500,6 @@ export class SoiRenderer {
       }
     }
 
-    // Bark shockwave aging
     for (let i = this.barkEffects.length - 1; i >= 0; i--) {
       this.barkEffects[i].age += dt;
       if (this.barkEffects[i].age >= this.barkEffects[i].maxAge) {
@@ -446,7 +507,6 @@ export class SoiRenderer {
       }
     }
 
-    // Sweat drops when dog exhausted
     if (dog.exhaustedMs > 0 && Math.random() < 0.35) {
       this.sweatParticles.push({
         x: dogX + 12 + (Math.random() - 0.5) * 18,
@@ -510,153 +570,70 @@ export class SoiRenderer {
     }
   }
 
-  _drawDekVan(ctx, x, y, dekvan) {
-    if (x < -120 || x > this.logicalWidth + 120) return;
+  /**
+   * Thai drag bike ("รถโครงไก่ ไม่มีกระจกมองข้าง") with 3 rider poses:
+   * normal, Superman (horizontal on seat, hitbox raised), and Wheelie!
+   */
+  _drawDekVan(ctx, x, y, dekvan, skin) {
+    if (x < -140 || x > this.logicalWidth + 140) return;
 
     const speed = dekvan.speed || 0;
     const isRevving = Boolean(dekvan.active);
-    const bob = isRevving ? Math.sin(this.animClock * 42) * 2.2 : Math.sin(this.animClock * 12) * 1;
-    const lean = isRevving ? 0.14 : Math.min(0.08, speed * 0.001);
-    const wheelAngle = (dekvan.pos || 0) * 0.25;
+    const isSuperman = (dekvan.supermanMs || 0) > 0;
+    const isWheelie = (dekvan.wheelieMs || 0) > 0;
+
+    const bob = isRevving
+      ? Math.sin(this.animClock * 42) * 2
+      : Math.sin(this.animClock * 12) * 0.9;
+    const wheelAngle = (dekvan.pos || 0) * 0.28;
+    const liftY = isSuperman ? -10 : 0;
 
     ctx.save();
-    ctx.translate(x, y + bob);
+    ctx.translate(x, y + bob + liftY);
 
-    // Shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 32 - bob, 48, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 34 - bob - liftY, isSuperman ? 54 : 50, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.rotate(lean);
-
-    // Loud chrome exhaust pipe (ท่อดัง)
-    ctx.fillStyle = '#d0d7e2';
-    ctx.strokeStyle = '#14101f';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(-48, 18);
-    ctx.lineTo(-10, 22);
-    ctx.lineTo(-10, 12);
-    ctx.lineTo(-46, 5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Titanium blue exhaust tip
-    ctx.fillStyle = '#3bc9db';
-    ctx.fillRect(-52, 6, 7, 11);
-    ctx.strokeRect(-52, 6, 7, 11);
-
-    // Back & front spinning spoked wheels
-    for (const wx of [-30, 32]) {
-      ctx.save();
-      ctx.translate(wx, 18);
-      ctx.fillStyle = '#1f1d2b';
+    // Superman lifted hitbox aura
+    if (isSuperman) {
+      ctx.strokeStyle = 'rgba(45, 226, 230, 0.85)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#14101f';
-      ctx.lineWidth = 2.5;
+      ctx.ellipse(-6, -12, 62, 22, 0, 0, Math.PI * 2);
       ctx.stroke();
+    }
 
-      // Rim & spokes
-      ctx.fillStyle = '#ffb703';
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.rotate(wheelAngle);
-      ctx.strokeStyle = '#14101f';
-      ctx.lineWidth = 1.6;
-      for (let s = 0; s < 4; s++) {
-        const a = (s * Math.PI) / 4;
-        ctx.beginPath();
-        ctx.moveTo(-9 * Math.cos(a), -9 * Math.sin(a));
-        ctx.lineTo(9 * Math.cos(a), 9 * Math.sin(a));
-        ctx.stroke();
-      }
+    // Pivot around rear wheel when doing a wheelie
+    if (isWheelie) {
+      ctx.translate(-34, 18);
+      ctx.rotate(-0.36);
+      ctx.translate(34, -18);
+    } else if (isRevving) {
+      ctx.rotate(0.05);
+    }
+
+    this._drawDragBikeChassis(ctx, skin, wheelAngle, isRevving, isWheelie);
+
+    if (isSuperman) {
+      this._drawDekVanSupermanRider(ctx, skin);
+    } else {
+      this._drawDekVanNormalRider(ctx, skin, isRevving);
+    }
+
+    if (isSuperman) {
+      ctx.save();
+      ctx.translate(-22, -52);
+      this._drawComicBubble(ctx, 'ซูเปอร์แมน!!', '#2de2e6', '#14101f');
       ctx.restore();
-    }
-
-    // Motorbike frame (classic Thai underbone / wave-style)
-    ctx.fillStyle = '#ff5400';
-    ctx.strokeStyle = '#14101f';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(-36, 4);
-    ctx.lineTo(-10, -10);
-    ctx.lineTo(24, -14);
-    ctx.lineTo(36, 10);
-    ctx.lineTo(14, 14);
-    ctx.lineTo(-22, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Seat
-    ctx.fillStyle = '#212529';
-    ctx.beginPath();
-    ctx.roundRect(-28, -14, 34, 9, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    // Headlight beam when active
-    if (isRevving) {
-      ctx.fillStyle = 'rgba(255, 240, 150, 0.28)';
-      ctx.beginPath();
-      ctx.moveTo(36, -12);
-      ctx.lineTo(125, -30);
-      ctx.lineTo(125, 16);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Rider (Dek Van leaning forward)
-    // Leg
-    ctx.fillStyle = '#2b2d42';
-    ctx.beginPath();
-    ctx.roundRect(-12, -10, 18, 18, 5);
-    ctx.fill();
-    ctx.stroke();
-
-    // Torso (bright racing windbreaker)
-    ctx.fillStyle = '#00bbf9';
-    ctx.beginPath();
-    ctx.moveTo(-18, -12);
-    ctx.lineTo(6, -34);
-    ctx.lineTo(18, -28);
-    ctx.lineTo(-2, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Arm reaching handlebar
-    ctx.strokeStyle = '#ffcdb2';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(8, -27);
-    ctx.lineTo(26, -16);
-    ctx.stroke();
-
-    // Head + backwards cap
-    ctx.fillStyle = '#ffcdb2';
-    ctx.strokeStyle = '#14101f';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(14, -40, 11, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Backwards baseball cap
-    ctx.fillStyle = '#ff006e';
-    ctx.beginPath();
-    ctx.arc(14, -43, 11, Math.PI, 0);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(-4, -44, 12, 4);
-
-    // Comic speech bubble "แง๊นนนน!" when active
-    if (isRevving) {
+    } else if (isWheelie) {
+      ctx.save();
+      ctx.translate(-22, -74);
+      this._drawComicBubble(ctx, 'ยกล้อ!! +25%', '#ff3e7f', '#ffffff');
+      ctx.restore();
+    } else if (isRevving) {
       const pulse = 1 + Math.sin(this.animClock * 24) * 0.06;
       ctx.save();
       ctx.translate(-35, -72);
@@ -668,30 +645,326 @@ export class SoiRenderer {
     ctx.restore();
   }
 
-  _drawSoiDog(ctx, x, y, dog, dt) {
-    if (x < -120 || x > this.logicalWidth + 120) return;
+  _drawDragBikeChassis(ctx, skin, wheelAngle, isRevving, isWheelie) {
+    // Skinny drag spoked alloy wheels (18" drag tires)
+    for (const wx of [-34, 38]) {
+      ctx.save();
+      ctx.translate(wx, 18);
+      // Thin tire
+      ctx.strokeStyle = '#18181f';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      // Alloy rim
+      ctx.strokeStyle = skin.rim;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+      ctx.stroke();
+      // Thin spokes
+      ctx.rotate(wheelAngle);
+      ctx.strokeStyle = '#c8d0dc';
+      ctx.lineWidth = 1.2;
+      for (let s = 0; s < 5; s++) {
+        const a = (s * Math.PI) / 5;
+        ctx.beginPath();
+        ctx.moveTo(-12 * Math.cos(a), -12 * Math.sin(a));
+        ctx.lineTo(12 * Math.cos(a), 12 * Math.sin(a));
+        ctx.stroke();
+      }
+      // Hub
+      ctx.fillStyle = '#1d1e24';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Exposed skeleton frame tubes ("โครงไก่") — NO bulky fairing, NO side mirrors
+    ctx.strokeStyle = skin.frame;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    // Main backbone + swingarm + front fork
+    ctx.moveTo(-34, 18);
+    ctx.lineTo(-8, 15);
+    ctx.lineTo(18, -14);
+    ctx.lineTo(38, 18); // front fork
+    ctx.moveTo(-34, 18);
+    ctx.lineTo(-14, -4);
+    ctx.lineTo(18, -14);
+    ctx.stroke();
+
+    // Exposed silver drag engine block & clutch cover
+    ctx.fillStyle = '#b9c1cc';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-11, 2, 18, 14, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8b95a5';
+    ctx.beginPath();
+    ctx.arc(-2, 10, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Loud drag exhaust pipe (ท่อสูตรปลายไทเทเนียม)
+    ctx.fillStyle = skin.pipe;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-5, 14);
+    ctx.lineTo(-48, 19);
+    ctx.lineTo(-47, 12);
+    ctx.lineTo(-5, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Exhaust flame burst on Wheelie
+    if (isWheelie) {
+      ctx.fillStyle = Math.random() < 0.5 ? '#ff9f1c' : '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(-48, 12);
+      ctx.lineTo(-70 - Math.random() * 14, 15);
+      ctx.lineTo(-48, 20);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Sleek pointed drag front cowl (no mirrors!)
+    ctx.fillStyle = skin.fairing;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(12, -16);
+    ctx.lineTo(42, -16);
+    ctx.lineTo(26, -7);
+    ctx.lineTo(12, -9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Handlebar clip-ons (NO side mirrors)
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(16, -15);
+    ctx.lineTo(11, -9);
+    ctx.stroke();
+
+    // Sleek pointed rear tail fairing
+    ctx.fillStyle = skin.fairing;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-16, -4);
+    ctx.lineTo(-44, -9);
+    ctx.lineTo(-26, 6);
+    ctx.lineTo(-10, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Thin flat drag seat
+    ctx.fillStyle = '#18181f';
+    ctx.beginPath();
+    ctx.roundRect(-26, -9, 24, 5, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isRevving) {
+      ctx.fillStyle = 'rgba(255, 240, 150, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(41, -15);
+      ctx.lineTo(125, -30);
+      ctx.lineTo(125, 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  _drawDekVanNormalRider(ctx, skin, isRevving) {
+    // Jeans leg + flip-flop
+    ctx.strokeStyle = skin.jeans;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-16, -8);
+    ctx.lineTo(-5, 6);
+    ctx.lineTo(-10, 14);
+    ctx.stroke();
+
+    // Flip-flop
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-14, 13, 11, 4);
+
+    // Tank top torso leaning forward
+    ctx.fillStyle = skin.shirt;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-19, -8);
+    ctx.lineTo(0, -30);
+    ctx.lineTo(12, -25);
+    ctx.lineTo(-6, -5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bare arm reaching low drag bar
+    ctx.strokeStyle = '#d6a480';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(4, -24);
+    ctx.lineTo(13, -10);
+    ctx.stroke();
+
+    // Head + spiky mohawk (no helmet, matches photo style)
+    ctx.fillStyle = '#d6a480';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(10, -36, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mohawk hair
+    ctx.fillStyle = skin.hair;
+    ctx.beginPath();
+    ctx.moveTo(4, -42);
+    ctx.lineTo(8, -50);
+    ctx.lineTo(12, -45);
+    ctx.lineTo(15, -49);
+    ctx.lineTo(16, -40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Shouting mouth when revving
+    if (isRevving) {
+      ctx.fillStyle = '#14101f';
+      ctx.beginPath();
+      ctx.arc(16, -34, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /**
+   * Iconic "Superman" prone pose from reference image:
+   * chest low over handlebars, legs & flip-flops stretched straight back horizontally.
+   */
+  _drawDekVanSupermanRider(ctx, skin) {
+    // Stretched jeans legs straight back
+    ctx.strokeStyle = skin.jeans;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-18, -14);
+    ctx.lineTo(-56, -15);
+    ctx.stroke();
+
+    // Flip-flop at back foot
+    ctx.fillStyle = '#2c2f36';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-63, -22, 8, 12, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Horizontal tank-top torso
+    ctx.fillStyle = skin.shirt;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-20, -16);
+    ctx.lineTo(10, -24);
+    ctx.lineTo(12, -13);
+    ctx.lineTo(-18, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Bare arm gripping clip-on bar
+    ctx.strokeStyle = '#d6a480';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(8, -17);
+    ctx.lineTo(14, -10);
+    ctx.stroke();
+
+    // Chin-up head looking forward
+    ctx.fillStyle = '#d6a480';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(17, -27, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mohawk swept back
+    ctx.fillStyle = skin.hair;
+    ctx.beginPath();
+    ctx.moveTo(9, -33);
+    ctx.lineTo(12, -41);
+    ctx.lineTo(19, -37);
+    ctx.lineTo(16, -33);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Open mouth shouting
+    ctx.fillStyle = '#14101f';
+    ctx.beginPath();
+    ctx.arc(23, -25, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /**
+   * Lean Thai Stray Dog ("หมาจร") matching the uploaded photo:
+   * tall pointed ears, muscular limbs, dark saddle & dark muzzle, plus bark/leap animations.
+   */
+  _drawSoiDog(ctx, x, y, dog, skin, isRedLight = false) {
+    if (x < -140 || x > this.logicalWidth + 140) return;
 
     const speed = dog.speed || 0;
     const isExhausted = (dog.exhaustedMs || 0) > 0;
-    const combo = dog.rhythmCombo || 0;
-    const gallopPhase = (dog.pos || 0) * 0.35 + this.animClock * (speed > 5 ? 8 : 3);
-    const bounce = Math.abs(Math.sin(gallopPhase)) * (speed > 10 ? 5 : 1.5);
+    const comboStacks = dog.comboStacks || 0;
+    const leapMs = dog.leapMs || 0;
+    const isLeaping = leapMs > 0;
+    const isBarking = this.barkAnimTimer > 0;
+
+    const leapProgress = isLeaping
+      ? 1 - leapMs / GAME_CONFIG.DOG_LEAP_DURATION_MS
+      : 0;
+    const leapArcY = isLeaping ? Math.sin(leapProgress * Math.PI) * 64 : 0;
+
+    const gallopPhase = (dog.pos || 0) * 0.35 + this.animClock * (speed > 5 ? 9 : 3);
+    const bounce = isLeaping
+      ? 0
+      : isRedLight
+        ? 0
+        : Math.abs(Math.sin(gallopPhase)) * (speed > 10 ? 4.5 : 1.2);
 
     ctx.save();
-    ctx.translate(x, y - bounce);
+    ctx.translate(x, y - bounce - leapArcY);
 
-    // Shadow
+    // Ground shadow (stays on road even when leaping)
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
-    ctx.ellipse(0, 22 + bounce, 30, 7, 0, 0, Math.PI * 2);
+    const shadowScale = Math.max(0.45, 1 - leapArcY / 110);
+    ctx.ellipse(0, 22 + bounce + leapArcY, 28 * shadowScale, 6.5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Golden rhythm aura / flame when rhythmCombo >= 2
-    if (combo >= 2 && !isExhausted) {
-      const glowRadius = 38 + Math.sin(this.animClock * 18) * 5;
+    // Stack aura when comboStacks >= 2 (golden -> blazing at 5)
+    if (comboStacks >= 2 && !isExhausted) {
+      const glowRadius = 34 + comboStacks * 3 + Math.sin(this.animClock * 18) * 4;
       const aura = ctx.createRadialGradient(0, -2, 8, 0, -2, glowRadius);
-      aura.addColorStop(0, 'rgba(255, 230, 80, 0.85)');
-      aura.addColorStop(0.55, 'rgba(255, 145, 0, 0.45)');
+      aura.addColorStop(0, comboStacks >= 5 ? 'rgba(255, 90, 95, 0.9)' : 'rgba(255, 220, 75, 0.85)');
+      aura.addColorStop(0.55, 'rgba(255, 145, 0, 0.42)');
       aura.addColorStop(1, 'rgba(255, 90, 0, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
@@ -699,136 +972,212 @@ export class SoiRenderer {
       ctx.fill();
     }
 
-    // Animated legs (back & front pairs)
-    const legSwing = Math.sin(gallopPhase) * (isExhausted ? 4 : 11);
-    ctx.strokeStyle = '#b56e28';
-    ctx.lineWidth = 6;
+    if (isLeaping) {
+      ctx.rotate(-0.18);
+    }
+
+    // Long lean stray-dog legs
+    const legSwing = isLeaping
+      ? 14
+      : isRedLight
+        ? 0
+        : Math.sin(gallopPhase) * (isExhausted ? 4 : 12);
+    ctx.strokeStyle = skin.coat;
+    ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
-    // Back legs
+    // Back leg
     ctx.beginPath();
-    ctx.moveTo(-16, 6);
-    ctx.lineTo(-20 - legSwing, 22);
+    ctx.moveTo(-16, 4);
+    ctx.lineTo(-22 - legSwing, 22);
     ctx.stroke();
-    // Front legs
+    // Front leg
     ctx.beginPath();
-    ctx.moveTo(14, 6);
+    ctx.moveTo(14, 4);
     ctx.lineTo(18 + legSwing, 22);
     ctx.stroke();
 
-    // Curled Thai soi dog tail
-    ctx.strokeStyle = '#d98a36';
-    ctx.lineWidth = 5;
+    // Curled tail
+    ctx.strokeStyle = skin.saddle;
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
     ctx.moveTo(-22, -4);
-    ctx.quadraticCurveTo(-34, -18, -24, -22);
+    ctx.quadraticCurveTo(-34, -18, -23, -24);
     ctx.stroke();
 
-    // Body
-    ctx.fillStyle = isExhausted ? '#c78b4b' : '#e0913c';
+    // Lean athletic torso
+    ctx.fillStyle = skin.coat;
     ctx.strokeStyle = '#14101f';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 24, 13, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 25, 12, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Red collar
-    ctx.strokeStyle = '#ef233c';
-    ctx.lineWidth = 4;
+    // Dark charcoal dorsal saddle (signature Thai stray look)
+    ctx.fillStyle = skin.saddle;
     ctx.beginPath();
-    ctx.moveTo(15, -9);
-    ctx.lineTo(19, 6);
-    ctx.stroke();
+    ctx.ellipse(-2, -6, 17, 6.5, 0, Math.PI, 0);
+    ctx.fill();
+
+    // Warm belly highlight
+    ctx.fillStyle = skin.belly;
+    ctx.beginPath();
+    ctx.ellipse(2, 8, 14, 3.5, 0, 0, Math.PI);
+    ctx.fill();
+
+    // Optional collar for non-stray skins
+    if (skin.collar) {
+      ctx.strokeStyle = skin.collar;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(15, -8);
+      ctx.lineTo(19, 6);
+      ctx.stroke();
+    }
+
+    // Neck + Head group (stretches forward & up during bark animation!)
+    ctx.save();
+    ctx.translate(18, -8);
+    if (isBarking) {
+      ctx.rotate(-0.22);
+      ctx.translate(3, -3);
+    }
+
+    // Neck
+    ctx.fillStyle = skin.coat;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-6, 6);
+    ctx.lineTo(0, -10);
+    ctx.lineTo(10, -7);
+    ctx.lineTo(4, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dark neck patch
+    ctx.fillStyle = skin.saddle;
+    ctx.beginPath();
+    ctx.arc(0, -1, 5.5, 0, Math.PI * 2);
+    ctx.fill();
 
     // Head
-    ctx.fillStyle = isExhausted ? '#c78b4b' : '#e0913c';
-    ctx.strokeStyle = '#14101f';
-    ctx.lineWidth = 2.5;
+    ctx.fillStyle = skin.coat;
     ctx.beginPath();
-    ctx.arc(22, -12, 12, 0, Math.PI * 2);
+    ctx.arc(8, -11, 10.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Snout
+    // Pointed stray dog ears (หูตั้งแหลม)
+    ctx.fillStyle = skin.ears;
     ctx.beginPath();
-    ctx.ellipse(33, -10, 8, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Nose
-    ctx.fillStyle = '#14101f';
-    ctx.beginPath();
-    ctx.arc(39, -12, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Pointed Thai dog ears (หูตั้ง)
-    ctx.fillStyle = '#b56e28';
-    ctx.beginPath();
-    ctx.moveTo(15, -21);
-    ctx.lineTo(12, -35);
-    ctx.lineTo(22, -23);
+    ctx.moveTo(1, -18);
+    ctx.lineTo(-2, -33);
+    ctx.lineTo(7, -21);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(22, -22);
-    ctx.lineTo(25, -35);
-    ctx.lineTo(29, -20);
+    ctx.moveTo(8, -20);
+    ctx.lineTo(11, -33);
+    ctx.lineTo(15, -18);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Eye (determined or tired if exhausted)
+    // Upper snout + jaw animation when barking!
+    ctx.fillStyle = skin.snout;
+    ctx.beginPath();
+    ctx.ellipse(20, -11, 8, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isBarking) {
+      // Open lower jaw + white fangs + tongue
+      ctx.fillStyle = '#5c1a22';
+      ctx.beginPath();
+      ctx.moveTo(14, -9);
+      ctx.lineTo(27, -10);
+      ctx.lineTo(23, -1);
+      ctx.lineTo(12, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // White teeth
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(21, -9, 2.5, 3);
+      ctx.fillRect(20, -4, 2.5, 2.5);
+    }
+
+    // Black nose
     ctx.fillStyle = '#14101f';
+    ctx.beginPath();
+    ctx.arc(26, -13, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eye
     if (isExhausted) {
+      ctx.strokeStyle = '#14101f';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(22, -16);
-      ctx.lineTo(27, -14);
+      ctx.moveTo(8, -15);
+      ctx.lineTo(13, -13);
       ctx.stroke();
-      // Panting pink tongue
       ctx.fillStyle = '#ff6b8b';
       ctx.beginPath();
-      ctx.ellipse(33, -3, 3.5, 5.5, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(20, -4, 3, 5, 0.25, 0, Math.PI * 2);
       ctx.fill();
     } else {
+      ctx.fillStyle = '#14101f';
       ctx.beginPath();
-      ctx.arc(25, -15, 2.3, 0, Math.PI * 2);
+      ctx.arc(10, -14, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Bark shockwave rings + "โฮ่ง!" comic pop
+    ctx.restore(); // end neck/head
+
+    // Bark shockwave + comic bubble
     for (const fx of this.barkEffects) {
       const t = fx.age / fx.maxAge;
-      const ringRadius = 18 + t * (fx.isRhythmic ? 72 : 52);
-      ctx.strokeStyle = fx.isRhythmic
-        ? `rgba(255, 215, 64, ${(1 - t).toFixed(2)})`
-        : `rgba(45, 226, 230, ${(1 - t).toFixed(2)})`;
+      const ringRadius = 18 + t * (fx.isCombo ? 74 : 50);
+      ctx.strokeStyle = fx.isCombo
+        ? `rgba(255, 80, 90, ${(1 - t).toFixed(2)})`
+        : `rgba(255, 209, 102, ${(1 - t).toFixed(2)})`;
       ctx.lineWidth = 4 * (1 - t) + 1;
       ctx.beginPath();
-      ctx.arc(36, -12, ringRadius, -0.9, 0.9);
+      ctx.arc(38, -16, ringRadius, -0.85, 0.85);
       ctx.stroke();
 
       ctx.save();
-      ctx.translate(34, -52 - t * 18);
+      ctx.translate(36, -54 - t * 18);
       const scale = 1 + (1 - t) * 0.25;
       ctx.scale(scale, scale);
-      const label = fx.combo >= 2 ? `โฮ่ง! x${fx.combo}` : 'โฮ่ง!';
-      this._drawComicBubble(ctx, label, fx.isRhythmic ? '#ffd166' : '#4cc9f0', '#14101f');
+      const label = fx.isCombo ? `โฮ่ง!! (${fx.comboStacks}/5)` : 'โฮ่ง!';
+      this._drawComicBubble(ctx, label, fx.isCombo ? '#ff4d4f' : '#ffd166', fx.isCombo ? '#ffffff' : '#14101f');
       ctx.restore();
     }
 
-    // Exhausted "แฮ่กๆ" comic bubble
-    if (isExhausted) {
+    if (isLeaping) {
+      ctx.save();
+      ctx.translate(8, -56);
+      this._drawComicBubble(ctx, 'โดด!!', '#ff7a1a', '#ffffff');
+      ctx.restore();
+    } else if (isExhausted) {
       ctx.save();
       ctx.translate(-6, -54);
       this._drawComicBubble(ctx, 'แฮ่กๆ', '#d8f3dc', '#14101f');
+      ctx.restore();
+    } else if (isRedLight) {
+      ctx.save();
+      ctx.translate(0, -54);
+      this._drawComicBubble(ctx, 'ติดไฟแดง!', '#ff3b30', '#ffffff');
       ctx.restore();
     }
 
     ctx.restore();
 
-    // Sweat drops in world/screen space
     ctx.fillStyle = '#72efdd';
     for (const s of this.sweatParticles) {
       ctx.beginPath();
@@ -837,8 +1186,146 @@ export class SoiRenderer {
     }
   }
 
+  /**
+   * Slapstick cartoon catch animation: when dog catches Dek Van,
+   * the stray dog clings/humps Dek Van's leg while Dek Van panics!
+   */
+  _drawCaughtLegAnimation(ctx, x, y, dekvanSkin, dogSkin) {
+    const thrust = Math.sin(this.animClock * 24) * 5;
+    const hop = Math.abs(Math.sin(this.animClock * 16)) * 4;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Stopped drag bike tilted slightly at crash
+    ctx.save();
+    ctx.translate(10, 4);
+    ctx.rotate(0.14);
+    this._drawDragBikeChassis(ctx, dekvanSkin, 0, false, false);
+    ctx.restore();
+
+    // Panicking Dek Van standing beside bike waving arms
+    ctx.save();
+    ctx.translate(-14, -hop);
+
+    // Legs
+    ctx.strokeStyle = dekvanSkin.jeans;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(-10, 24);
+    ctx.moveTo(4, 0);
+    ctx.lineTo(10, 24);
+    ctx.stroke();
+
+    // Tank top
+    ctx.fillStyle = dekvanSkin.shirt;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-10, -24, 20, 26, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Arms waving in panic
+    const armWave = Math.sin(this.animClock * 22) * 10;
+    ctx.strokeStyle = '#d6a480';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, -18);
+    ctx.lineTo(-22, -32 + armWave);
+    ctx.moveTo(10, -18);
+    ctx.lineTo(22, -32 - armWave);
+    ctx.stroke();
+
+    // Head + mohawk
+    ctx.fillStyle = '#d6a480';
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -34, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = dekvanSkin.hair;
+    ctx.beginPath();
+    ctx.moveTo(-5, -42);
+    ctx.lineTo(0, -52);
+    ctx.lineTo(5, -42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Stray dog clinging onto & comically humping Dek Van's left leg
+    ctx.save();
+    ctx.translate(-32 + thrust * 0.4, 14);
+    ctx.rotate(-0.48 + thrust * 0.03);
+
+    ctx.fillStyle = dogSkin.coat;
+    ctx.strokeStyle = '#14101f';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 20, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = dogSkin.saddle;
+    ctx.beginPath();
+    ctx.ellipse(-2, -5, 13, 5, 0, Math.PI, 0);
+    ctx.fill();
+
+    // Front paws gripping leg
+    ctx.strokeStyle = dogSkin.coat;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(12, -4);
+    ctx.lineTo(22, -10);
+    ctx.moveTo(12, 3);
+    ctx.lineTo(22, 2);
+    ctx.stroke();
+
+    // Happy dog head
+    ctx.fillStyle = dogSkin.coat;
+    ctx.beginPath();
+    ctx.arc(16, -12, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = dogSkin.ears;
+    ctx.beginPath();
+    ctx.moveTo(11, -18);
+    ctx.lineTo(9, -29);
+    ctx.lineTo(16, -20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Comic action lines & speech bubbles
+    ctx.strokeStyle = '#ffbe0b';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 3; i++) {
+      const a = -2.2 + i * 0.45;
+      ctx.beginPath();
+      ctx.moveTo(-26 + Math.cos(a) * 26, 4 + Math.sin(a) * 26);
+      ctx.lineTo(-26 + Math.cos(a) * 38, 4 + Math.sin(a) * 38);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(-12, -74);
+    this._drawComicBubble(ctx, 'เห้ย! ปล่อยขา!!', '#ff4d4f', '#ffffff');
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   _drawComicBubble(ctx, text, bg, fg) {
-    ctx.font = '800 17px "Kanit", "Noto Sans Thai", sans-serif';
+    ctx.font = '800 16px "Kanit", "Noto Sans Thai", sans-serif';
     const w = Math.max(66, ctx.measureText(text).width + 20);
     const h = 30;
     ctx.fillStyle = bg;
@@ -891,7 +1378,6 @@ export class SoiRenderer {
     const barW = W - 220;
     const barY = 22;
 
-    // Backdrop pill
     ctx.fillStyle = 'rgba(19, 17, 28, 0.78)';
     ctx.strokeStyle = '#14101f';
     ctx.lineWidth = 2.5;
@@ -900,13 +1386,11 @@ export class SoiRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Track line
     ctx.fillStyle = '#3a3352';
     ctx.beginPath();
     ctx.roundRect(barX, barY + 3, barW, 8, 4);
     ctx.fill();
 
-    // Progress fill for dog & dekvan
     const dogRatio = Math.max(0, Math.min(1, dogPos / trackLength));
     const dekvanRatio = Math.max(0, Math.min(1, dekvanPos / trackLength));
 
@@ -915,16 +1399,13 @@ export class SoiRenderer {
     ctx.roundRect(barX, barY + 3, barW * dogRatio, 8, 4);
     ctx.fill();
 
-    // Finish flag at right end
     ctx.font = 'bold 15px "Kanit", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('🏁', barX + barW + 4, barY + 12);
+    ctx.fillText('🚦', barX + barW + 4, barY + 12);
 
-    // Markers
     const dogX = barX + barW * dogRatio;
     const dekvanX = barX + barW * dekvanRatio;
 
-    // Dog pin
     ctx.fillStyle = myRole === 'dog' ? '#38e58d' : '#ffbe2e';
     ctx.beginPath();
     ctx.arc(dogX, barY + 7, 11, 0, Math.PI * 2);
@@ -933,7 +1414,6 @@ export class SoiRenderer {
     ctx.font = '13px sans-serif';
     ctx.fillText('🐕', dogX, barY + 12);
 
-    // Dek Van pin
     ctx.fillStyle = myRole === 'dekvan' ? '#38e58d' : '#ff7a1a';
     ctx.beginPath();
     ctx.arc(dekvanX, barY + 7, 11, 0, Math.PI * 2);
@@ -941,11 +1421,14 @@ export class SoiRenderer {
     ctx.stroke();
     ctx.fillText('🏍️', dekvanX, barY + 12);
 
-    // Gap distance label
     const gap = Math.max(0, Math.round(dekvanPos - dogPos));
     ctx.fillStyle = '#fff8ed';
     ctx.font = 'bold 12px "Kanit", "Noto Sans Thai", sans-serif';
-    ctx.fillText(`ระยะห่าง ${gap} ม. | เส้นชัย ${trackLength} ม.`, W / 2, barY + 23);
+    ctx.fillText(
+      `ระยะห่าง ${gap} ม. | แยกไฟแดง ${trackLength} ม.`,
+      W / 2,
+      barY + 23
+    );
   }
 
   _drawCountdownOverlay(ctx, W, H, label) {

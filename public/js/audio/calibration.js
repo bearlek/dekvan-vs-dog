@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'dekvan_dog_calibration_v1';
+const STORAGE_KEY = 'dekvan_dog_calibration_v2';
 
 const STEP_DURATIONS_MS = Object.freeze({
   silence: 2000,
@@ -7,11 +7,13 @@ const STEP_DURATIONS_MS = Object.freeze({
 });
 
 const DEFAULT_PROFILE = Object.freeze({
-  version: 1,
+  version: 2,
   noiseFloor: 0.015,
   dekVanThreshold: 0.06,
   dekVanPeak: 0.25,
-  barkThreshold: 0.12,
+  dekVanLoudThreshold: 0.15,
+  barkThreshold: 0.06,
+  barkComboThreshold: 0.13,
   barkCooldownMs: 180,
 });
 
@@ -21,13 +23,16 @@ function clamp(value, min, max) {
 
 function percentile(sortedValues, p) {
   if (!sortedValues.length) return 0;
-  const idx = Math.min(sortedValues.length - 1, Math.floor((sortedValues.length - 1) * p));
+  const idx = Math.min(
+    sortedValues.length - 1,
+    Math.floor((sortedValues.length - 1) * p)
+  );
   return sortedValues[idx];
 }
 
 /**
  * Manages 3-step microphone calibration (silence -> dekvan -> dog) and
- * localStorage persistence under STORAGE_KEY = 'dekvan_dog_calibration_v1'.
+ * localStorage persistence under STORAGE_KEY = 'dekvan_dog_calibration_v2'.
  */
 export class CalibrationManager {
   static STORAGE_KEY = STORAGE_KEY;
@@ -60,7 +65,7 @@ export class CalibrationManager {
     const merged = {
       ...current,
       ...(profile && typeof profile === 'object' ? profile : {}),
-      version: 1,
+      version: 2,
       updatedAt: Date.now(),
     };
     try {
@@ -74,9 +79,7 @@ export class CalibrationManager {
   clear() {
     try {
       window.localStorage.removeItem(STORAGE_KEY);
-    } catch (_) {
-      // Ignore storage errors.
-    }
+    } catch (_) {}
   }
 
   hasSavedProfile() {
@@ -93,8 +96,8 @@ export class CalibrationManager {
   /**
    * Run one calibration step:
    * - 'silence' (2000ms -> noiseFloor)
-   * - 'dekvan'  (3000ms -> dekVanPeak & dekVanThreshold)
-   * - 'dog'     (3 barks or up to 6000ms -> barkThreshold)
+   * - 'dekvan'  (3000ms -> dekVanPeak, dekVanThreshold & dekVanLoudThreshold)
+   * - 'dog'     (3 barks or up to 6000ms -> lowered barkThreshold & barkComboThreshold)
    */
   runStep(stepName, micEngine, onProgress, abortSignal) {
     if (!['silence', 'dekvan', 'dog'].includes(stepName)) {
@@ -153,46 +156,72 @@ export class CalibrationManager {
             maxRms: Number(maxRms.toFixed(4)),
           };
         } else if (stepName === 'dekvan') {
-          const noiseFloor = baseThresholds.noiseFloor || DEFAULT_PROFILE.noiseFloor;
+          const noiseFloor =
+            baseThresholds.noiseFloor || DEFAULT_PROFILE.noiseFloor;
           const p85 = percentile(sorted, 0.85);
           const measuredPeak = Math.max(p85, maxRms * 0.85);
           const dekVanPeak = Number(
             clamp(
-              measuredPeak > noiseFloor + 0.02 ? measuredPeak : Math.max(noiseFloor * 4, 0.18),
-              0.04,
+              measuredPeak > noiseFloor + 0.02
+                ? measuredPeak
+                : Math.max(noiseFloor * 4, 0.22),
+              0.05,
               0.95
             ).toFixed(4)
           );
           const dekVanThreshold = Number(
             clamp(
-              noiseFloor + (dekVanPeak - noiseFloor) * 0.35,
+              noiseFloor + (dekVanPeak - noiseFloor) * 0.3,
               noiseFloor + 0.012,
-              dekVanPeak * 0.78
+              dekVanPeak * 0.7
             ).toFixed(4)
           );
-          micEngine.setThresholds({ dekVanPeak, dekVanThreshold });
+          const dekVanLoudThreshold = Number(
+            clamp(
+              noiseFloor + (dekVanPeak - noiseFloor) * 0.78,
+              dekVanThreshold + 0.025,
+              Math.max(dekVanPeak * 1.08, dekVanThreshold + 0.04)
+            ).toFixed(4)
+          );
+          micEngine.setThresholds({
+            dekVanPeak,
+            dekVanThreshold,
+            dekVanLoudThreshold,
+          });
           result = {
             step: 'dekvan',
             dekVanPeak,
             dekVanThreshold,
+            dekVanLoudThreshold,
             maxRms: Number(maxRms.toFixed(4)),
           };
         } else {
-          const noiseFloor = baseThresholds.noiseFloor || DEFAULT_PROFILE.noiseFloor;
+          const noiseFloor =
+            baseThresholds.noiseFloor || DEFAULT_PROFILE.noiseFloor;
           const avgPeak = barkPeaks.length
             ? barkPeaks.reduce((acc, v) => acc + v, 0) / barkPeaks.length
-            : Math.max(maxRms * 0.9, noiseFloor * 5, 0.12);
+            : Math.max(maxRms * 0.85, noiseFloor * 4, 0.11);
+
+          // Lower bark ceiling (~28% above noise floor) + combo line (~72% above)
           const barkThreshold = Number(
             clamp(
-              noiseFloor + (avgPeak - noiseFloor) * 0.48,
-              noiseFloor + 0.02,
-              Math.max(avgPeak * 0.85, noiseFloor + 0.03)
+              noiseFloor + (avgPeak - noiseFloor) * 0.28,
+              noiseFloor + 0.012,
+              Math.max(avgPeak * 0.6, noiseFloor + 0.025)
             ).toFixed(4)
           );
-          micEngine.setThresholds({ barkThreshold });
+          const barkComboThreshold = Number(
+            clamp(
+              noiseFloor + (avgPeak - noiseFloor) * 0.72,
+              barkThreshold + 0.025,
+              Math.max(avgPeak * 1.15, barkThreshold + 0.045)
+            ).toFixed(4)
+          );
+          micEngine.setThresholds({ barkThreshold, barkComboThreshold });
           result = {
             step: 'dog',
             barkThreshold,
+            barkComboThreshold,
             capturedBarks: barkPeaks.length,
             avgBarkPeak: Number(avgPeak.toFixed(4)),
           };
@@ -232,7 +261,11 @@ export class CalibrationManager {
           const now = performance.now();
           if (now - lastCapturedBarkTs < 120) return;
           lastCapturedBarkTs = now;
-          const level = Math.max(ev.level || 0, baseThresholds.barkThreshold, 0.12);
+          const level = Math.max(
+            ev.level || 0,
+            baseThresholds.barkThreshold,
+            0.09
+          );
           barkPeaks.push(level);
           if (barkPeaks.length >= 3) {
             setTimeout(finish, 120);
@@ -249,9 +282,16 @@ export class CalibrationManager {
         samples.push(rms);
 
         if (stepName === 'dog') {
-          const candidateFloor = Math.max((baseThresholds.noiseFloor || 0.015) * 2.5, 0.045);
-          const rising = rms - prevRms >= 0.012;
-          if (rms >= candidateFloor && rising && now - lastCapturedBarkTs >= 240) {
+          const candidateFloor = Math.max(
+            (baseThresholds.noiseFloor || 0.015) * 2.0,
+            0.035
+          );
+          const rising = rms - prevRms >= 0.01;
+          if (
+            rms >= candidateFloor &&
+            rising &&
+            now - lastCapturedBarkTs >= 220
+          ) {
             lastCapturedBarkTs = now;
             barkPeaks.push(rms);
             if (barkPeaks.length >= 3) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ทดสอบไมค์ Phase 1 — แง๊นนน ปะทะ โฮ่ง!</title>
+  <title>ทดสอบไมค์ Phase 1 (v2) — แง๊นนน ปะทะ โฮ่ง!</title>
   <style>
     :root {
       --bg: #12151f;
@@ -13,17 +13,15 @@
       --text: #f4f7ff;
       --muted: #9aa7c7;
       --dekvan: #38bdf8;
-      --dekvan-glow: rgba(56, 189, 248, 0.35);
+      --dekvan-loud: #ec4899;
       --dog: #f59e0b;
-      --dog-glow: rgba(245, 158, 11, 0.4);
+      --dog-combo: #ef4444;
       --good: #22c55e;
       --danger: #ef4444;
       --radius: 14px;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -55,17 +53,8 @@
       padding: 14px 18px;
     }
 
-    .lab-title-wrap h1 {
-      margin: 0;
-      font-size: 1.25rem;
-      font-weight: 800;
-    }
-
-    .lab-title-wrap p {
-      margin: 2px 0 0;
-      font-size: 0.88rem;
-      color: var(--muted);
-    }
+    .lab-title-wrap h1 { margin: 0; font-size: 1.25rem; font-weight: 800; }
+    .lab-title-wrap p { margin: 2px 0 0; font-size: 0.88rem; color: var(--muted); }
 
     .back-link {
       display: inline-flex;
@@ -79,11 +68,6 @@
       border-radius: 10px;
       font-weight: 600;
       font-size: 0.9rem;
-      transition: background 0.15s ease;
-    }
-
-    .back-link:hover {
-      background: #2d3750;
     }
 
     .card {
@@ -102,11 +86,7 @@
       margin-bottom: 12px;
     }
 
-    .card-title {
-      margin: 0;
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
+    .card-title { margin: 0; font-size: 1.05rem; font-weight: 700; }
 
     .badge {
       display: inline-flex;
@@ -121,200 +101,71 @@
       color: var(--muted);
     }
 
-    .badge.active-good {
-      background: rgba(34, 197, 94, 0.16);
-      border-color: var(--good);
-      color: #86efac;
-    }
+    .badge.active-good { background: rgba(34, 197, 94, 0.16); border-color: var(--good); color: #86efac; }
+    .badge.active-dekvan { background: rgba(56, 189, 248, 0.18); border-color: var(--dekvan); color: #7dd3fc; }
+    .badge.active-loud { background: rgba(236, 72, 153, 0.22); border-color: var(--dekvan-loud); color: #f9a8d4; }
+    .badge.active-dog { background: rgba(245, 158, 11, 0.2); border-color: var(--dog); color: #fde68a; }
 
-    .badge.active-dekvan {
-      background: rgba(56, 189, 248, 0.18);
-      border-color: var(--dekvan);
-      color: #7dd3fc;
-    }
-
-    .badge.active-dog {
-      background: rgba(245, 158, 11, 0.2);
-      border-color: var(--dog);
-      color: #fde68a;
-    }
-
-    .controls-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }
+    .controls-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
     .btn {
       border: 1px solid var(--border);
       background: var(--surface-alt);
       color: var(--text);
-      padding: 10px 16px;
+      padding: 10px 14px;
       border-radius: 10px;
-      font-size: 0.94rem;
+      font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
-      transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.15s ease;
       user-select: none;
-      -webkit-user-select: none;
       touch-action: manipulation;
     }
 
-    .btn:hover:not(:disabled) {
-      background: #2f3a55;
-    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; border-color: #3b82f6; }
+    .btn-primary.mic-on { background: #dc2626; border-color: #ef4444; }
+    .btn-dekvan { background: #0284c7; border-color: var(--dekvan); }
+    .btn-dekvan.holding { background: #0ea5e9; box-shadow: 0 0 18px rgba(56, 189, 248, 0.45); }
+    .btn-dekvan-loud { background: #be185d; border-color: var(--dekvan-loud); }
+    .btn-dekvan-loud.holding { background: #ec4899; box-shadow: 0 0 18px rgba(236, 72, 153, 0.5); }
+    .btn-dog { background: #d97706; border-color: var(--dog); }
+    .btn-dog-combo { background: #b91c1c; border-color: #f87171; }
+    .btn-good { background: #16a34a; border-color: #22c55e; }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; }
 
-    .btn:active:not(:disabled) {
-      transform: scale(0.98);
-    }
-
-    .btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-
-    .btn-primary {
-      background: #2563eb;
-      border-color: #3b82f6;
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      background: #1d4ed8;
-    }
-
-    .btn-primary.mic-on {
-      background: #dc2626;
-      border-color: #ef4444;
-    }
-
-    .btn-dekvan {
-      background: #0284c7;
-      border-color: var(--dekvan);
-    }
-
-    .btn-dekvan.holding {
-      background: #0ea5e9;
-      box-shadow: 0 0 18px var(--dekvan-glow);
-    }
-
-    .btn-dog {
-      background: #d97706;
-      border-color: var(--dog);
-    }
-
-    .btn-dog:hover:not(:disabled) {
-      background: #b45309;
-    }
-
-    .btn-good {
-      background: #16a34a;
-      border-color: #22c55e;
-    }
-
-    .btn-good:hover:not(:disabled) {
-      background: #15803d;
-    }
-
-    .btn-sm {
-      padding: 6px 12px;
-      font-size: 0.82rem;
-    }
-
-    .meter-group {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .meter-row {
-      display: grid;
-      grid-template-columns: 150px 1fr 86px;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .meter-label {
-      font-size: 0.88rem;
-      color: var(--muted);
-      font-weight: 600;
-    }
+    .meter-group { display: flex; flex-direction: column; gap: 10px; }
+    .meter-row { display: grid; grid-template-columns: 155px 1fr 86px; align-items: center; gap: 10px; }
+    .meter-label { font-size: 0.86rem; color: var(--muted); font-weight: 600; }
 
     .meter-track {
       position: relative;
-      height: 18px;
+      height: 20px;
       background: #0e121c;
       border: 1px solid var(--border);
       border-radius: 999px;
       overflow: hidden;
     }
 
-    .meter-fill {
-      height: 100%;
-      width: 0%;
-      border-radius: 999px;
-      transition: width 0.04s linear;
-    }
+    .meter-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.04s linear; }
+    .meter-fill.raw { background: linear-gradient(90deg, #64748b, #94a3b8); }
+    .meter-fill.filtered { background: linear-gradient(90deg, #22c55e 0%, #38bdf8 55%, #f59e0b 100%); }
+    .meter-fill.sustain { background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc); }
+    .meter-fill.cal { background: linear-gradient(90deg, #22c55e, #4ade80); }
 
-    .meter-fill.raw {
-      background: linear-gradient(90deg, #64748b, #94a3b8);
-    }
-
-    .meter-fill.filtered {
-      background: linear-gradient(90deg, #22c55e 0%, #38bdf8 55%, #f59e0b 100%);
-    }
-
-    .meter-fill.sustain {
-      background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc);
-    }
-
-    .meter-fill.cal {
-      background: linear-gradient(90deg, #22c55e, #4ade80);
-    }
-
-    .meter-marker {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      z-index: 2;
-      pointer-events: none;
-    }
-
+    .meter-marker { position: absolute; top: 0; bottom: 0; width: 2.5px; z-index: 2; pointer-events: none; }
     .meter-marker.noise { background: #94a3b8; }
     .meter-marker.dekvan { background: #38bdf8; }
+    .meter-marker.dekvan-loud { background: #ec4899; }
     .meter-marker.bark { background: #f59e0b; }
+    .meter-marker.bark-combo { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
 
-    .mono-val {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.86rem;
-      text-align: right;
-      color: var(--text);
-    }
-
-    .two-col {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-
-    .stat-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 10px;
-      font-size: 0.92rem;
-    }
-
-    .bark-stage {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 10px;
-    }
+    .mono-val { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; text-align: right; color: var(--text); }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .stat-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 0.92rem; }
+    .bark-stage { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
 
     .bark-flash {
-      width: 92px;
+      width: 96px;
       height: 64px;
       border-radius: 12px;
       background: #0e121c;
@@ -323,127 +174,34 @@
       align-items: center;
       justify-content: center;
       font-weight: 900;
-      font-size: 1.15rem;
+      font-size: 1.05rem;
       color: var(--muted);
-      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+      transition: transform 0.08s ease, background 0.12s ease;
     }
 
-    .bark-flash.lit {
-      background: #f59e0b;
-      border-color: #fef08a;
-      color: #111827;
-      transform: scale(1.06);
-      box-shadow: 0 0 22px var(--dog-glow);
-    }
+    .bark-flash.lit { background: #f59e0b; border-color: #fef08a; color: #111827; transform: scale(1.06); }
+    .bark-flash.lit-combo { background: #ef4444; border-color: #fecaca; color: #ffffff; transform: scale(1.1); box-shadow: 0 0 22px rgba(239, 68, 68, 0.55); }
+    .bark-count-num { font-size: 2rem; font-weight: 900; line-height: 1; color: var(--dog); }
 
-    .bark-count-num {
-      font-size: 2rem;
-      font-weight: 900;
-      line-height: 1;
-      color: var(--dog);
-    }
+    .sliders-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .slider-item { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .slider-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 0.84rem; font-weight: 700; }
+    .slider-item input[type="range"] { width: 100%; accent-color: var(--dekvan); cursor: pointer; }
 
-    .sliders-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
-    }
+    .cal-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .cal-step-box { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.85rem; display: flex; flex-direction: column; gap: 6px; }
+    .cal-step-box.running { border-color: var(--dekvan); box-shadow: 0 0 0 1px var(--dekvan); }
+    .cal-step-box.done { border-color: var(--good); }
 
-    .slider-item {
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-
-    .slider-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 6px;
-      font-size: 0.88rem;
-      font-weight: 700;
-    }
-
-    .slider-item input[type="range"] {
-      width: 100%;
-      accent-color: var(--dekvan);
-      cursor: pointer;
-    }
-
-    .cal-steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .cal-step-box {
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      font-size: 0.85rem;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .cal-step-box.running {
-      border-color: var(--dekvan);
-      box-shadow: 0 0 0 1px var(--dekvan);
-    }
-
-    .cal-step-box.done {
-      border-color: var(--good);
-    }
-
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      margin-top: 6px;
-    }
-
-    .legend-dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 2px;
-      margin-right: 4px;
-      vertical-align: middle;
-    }
-
-    .error-banner {
-      display: none;
-      background: rgba(239, 68, 68, 0.16);
-      border: 1px solid var(--danger);
-      color: #fecaca;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 0.9rem;
-    }
-
-    .error-banner.visible {
-      display: block;
-    }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    .error-banner { display: none; background: rgba(239, 68, 68, 0.16); border: 1px solid var(--danger); color: #fecaca; padding: 10px 14px; border-radius: 10px; font-size: 0.9rem; }
+    .error-banner.visible { display: block; }
 
     @media (max-width: 720px) {
-      .lab-container {
-        padding: 12px;
-      }
-
-      .two-col,
-      .sliders-grid,
-      .cal-steps {
-        grid-template-columns: 1fr;
-      }
-
-      .meter-row {
-        grid-template-columns: 112px 1fr 72px;
-      }
+      .lab-container { padding: 12px; }
+      .two-col, .sliders-grid, .cal-steps { grid-template-columns: 1fr; }
+      .meter-row { grid-template-columns: 112px 1fr 72px; }
     }
   </style>
 </head>
@@ -451,8 +209,8 @@
   <main class="lab-container">
     <header class="lab-header">
       <div class="lab-title-wrap">
-        <h1>ห้องทดลองเสียง Phase 1 — แง๊นนน ปะทะ โฮ่ง!</h1>
-        <p>ทดสอบไมโครโฟน กรองความถี่ 200Hz–3kHz ตรวจจับลากเสียง และคาลิเบรตก่อนแข่ง</p>
+        <h1>ห้องทดลองเสียง Phase 1 (v2) — แง๊นนน ปะทะ โฮ่ง!</h1>
+        <p>ปรับลดเพดานเสียงหมา เพิ่มเส้นคอมโบความดัง และเส้นเสียงดังนอนขับของเด็กแว้น</p>
       </div>
       <a href="/" class="back-link">← กลับหน้าเกมหลัก</a>
     </header>
@@ -466,8 +224,10 @@
       </div>
       <div class="controls-row">
         <button id="btn-start-mic" type="button" class="btn btn-primary">เปิดไมโครโฟน</button>
-        <button id="btn-sim-dekvan" type="button" class="btn btn-dekvan">กดค้าง "แง๊นนน" (จำลอง)</button>
-        <button id="btn-sim-bark" type="button" class="btn btn-dog">แตะ "โฮ่ง!" (จำลอง)</button>
+        <button id="btn-sim-dekvan" type="button" class="btn btn-dekvan">กดค้าง "แง๊นนน" ปกติ</button>
+        <button id="btn-sim-dekvan-loud" type="button" class="btn btn-dekvan-loud">กดค้าง "แง๊นดัง!" (นอนขับ)</button>
+        <button id="btn-sim-bark" type="button" class="btn btn-dog">แตะ "โฮ่ง!" ปกติ</button>
+        <button id="btn-sim-bark-combo" type="button" class="btn btn-dog-combo">แตะ "โฮ่งดัง!" (คอมโบ)</button>
         <button id="btn-sfx-toggle" type="button" class="btn btn-sm">เสียง SFX: เปิด</button>
       </div>
     </section>
@@ -492,21 +252,25 @@
             <div id="marker-noise" class="meter-marker noise" title="noiseFloor"></div>
             <div id="marker-dekvan" class="meter-marker dekvan" title="dekVanThreshold"></div>
             <div id="marker-bark" class="meter-marker bark" title="barkThreshold"></div>
+            <div id="marker-bark-combo" class="meter-marker bark-combo" title="barkComboThreshold"></div>
+            <div id="marker-dekvan-loud" class="meter-marker dekvan-loud" title="dekVanLoudThreshold"></div>
           </div>
           <span id="val-filtered-rms" class="mono-val">0.000</span>
         </div>
       </div>
       <div class="legend">
         <span><span class="legend-dot" style="background:#94a3b8;"></span>Noise Floor</span>
-        <span><span class="legend-dot" style="background:#38bdf8;"></span>เกณฑ์แง๊นนน (Dek Van)</span>
-        <span><span class="legend-dot" style="background:#f59e0b;"></span>เกณฑ์เห่า (Bark)</span>
+        <span><span class="legend-dot" style="background:#38bdf8;"></span>เกณฑ์แง๊นปกติ</span>
+        <span><span class="legend-dot" style="background:#f59e0b;"></span>เกณฑ์เห่าปกติ (ลดเพดานแล้ว)</span>
+        <span><span class="legend-dot" style="background:#ef4444;"></span>เส้นคอมโบหมา (+1 สแตก)</span>
+        <span><span class="legend-dot" style="background:#ec4899;"></span>เส้นนอนขับเด็กแว้น (0.5วิ)</span>
       </div>
     </section>
 
     <div class="two-col">
       <section class="card" aria-label="แผงเด็กแว้น">
         <div class="card-header">
-          <h2 class="card-title">ฝั่งเด็กแว้น (แง๊นนนน)</h2>
+          <h2 class="card-title">ฝั่งเด็กแว้น (แง๊นนนน &amp; นอนขับ &amp; ยกล้อ)</h2>
           <span id="dekvan-status-badge" class="badge">พักหายใจ</span>
         </div>
         <div class="meter-row" style="grid-template-columns: 96px 1fr 56px;">
@@ -517,19 +281,19 @@
           <span id="dekvan-sustain-pct" class="mono-val">0%</span>
         </div>
         <div class="stat-row">
-          <span>เวลาลากเสียงรอบนี้:</span>
+          <span>เวลาลากเสียงรอบนี้ (ครบ 3.0 วิ = ยกล้อ):</span>
           <strong id="dekvan-duration" class="mono-val">0.00 วินาที</strong>
         </div>
         <div class="stat-row">
-          <span>เวลาลากเสียงนานสุด:</span>
-          <strong id="dekvan-best-duration" class="mono-val">0.00 วินาที</strong>
+          <span>สถานะเส้นเสียงดังนอนขับ:</span>
+          <strong id="dekvan-loud-state" class="mono-val">ปกติ</strong>
         </div>
       </section>
 
       <section class="card" aria-label="แผงหมาไทย">
         <div class="card-header">
-          <h2 class="card-title">ฝั่งหมาไทย (โฮ่ง!)</h2>
-          <span id="rhythm-badge" class="badge">รอจับจังหวะ</span>
+          <h2 class="card-title">ฝั่งหมาจร (เส้นคอมโบความดัง)</h2>
+          <span id="combo-badge" class="badge">รอเห่า</span>
         </div>
         <div class="bark-stage">
           <div id="bark-flash-box" class="bark-flash">โฮ่ง!</div>
@@ -540,19 +304,19 @@
           <button id="btn-reset-bark" type="button" class="btn btn-sm" style="margin-left:auto;">รีเซ็ต</button>
         </div>
         <div class="stat-row">
-          <span>ระยะห่างระหว่างเห่า (Interval):</span>
-          <strong id="bark-interval" class="mono-val">- ms</strong>
+          <span>สแตกคอมโบสะสม (ครบ 5 = กดโดด):</span>
+          <strong id="combo-stacks" class="mono-val">0 / 5</strong>
         </div>
         <div class="stat-row">
-          <span>Rhythm Combo:</span>
-          <strong id="rhythm-combo" class="mono-val">0x</strong>
+          <span>จำนวนครั้งที่แตะเส้นคอมโบ:</span>
+          <strong id="combo-hits" class="mono-val">0 ครั้ง</strong>
         </div>
       </section>
     </div>
 
     <section class="card" aria-label="ปรับเกณฑ์ความไวเสียง">
       <div class="card-header">
-        <h2 class="card-title">ปรับค่า Threshold แบบเรียลไทม์</h2>
+        <h2 class="card-title">ปรับค่า Threshold แบบเรียลไทม์ (v2)</h2>
         <button id="btn-reset-thresholds" type="button" class="btn btn-sm">คืนค่าเริ่มต้น</button>
       </div>
       <div class="sliders-grid">
@@ -566,18 +330,34 @@
 
         <div class="slider-item">
           <div class="slider-top">
-            <label for="slider-dekVanThreshold">dekVanThreshold (เกณฑ์แง๊นนน)</label>
+            <label for="slider-dekVanThreshold">dekVanThreshold (แง๊นปกติ)</label>
             <span id="num-dekVanThreshold" class="mono-val">0.060</span>
           </div>
-          <input id="slider-dekVanThreshold" type="range" min="0.01" max="0.40" step="0.005" value="0.06" />
+          <input id="slider-dekVanThreshold" type="range" min="0.01" max="0.35" step="0.005" value="0.06" />
         </div>
 
         <div class="slider-item">
           <div class="slider-top">
-            <label for="slider-barkThreshold">barkThreshold (เกณฑ์โฮ่ง!)</label>
-            <span id="num-barkThreshold" class="mono-val">0.120</span>
+            <label for="slider-dekVanLoudThreshold">dekVanLoudThreshold (เส้นนอนขับ)</label>
+            <span id="num-dekVanLoudThreshold" class="mono-val">0.150</span>
           </div>
-          <input id="slider-barkThreshold" type="range" min="0.02" max="0.50" step="0.005" value="0.12" />
+          <input id="slider-dekVanLoudThreshold" type="range" min="0.04" max="0.45" step="0.005" value="0.15" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-barkThreshold">barkThreshold (เห่าปกติ — ลดแล้ว)</label>
+            <span id="num-barkThreshold" class="mono-val">0.060</span>
+          </div>
+          <input id="slider-barkThreshold" type="range" min="0.015" max="0.35" step="0.005" value="0.06" />
+        </div>
+
+        <div class="slider-item">
+          <div class="slider-top">
+            <label for="slider-barkComboThreshold">barkComboThreshold (เส้นคอมโบหมา)</label>
+            <span id="num-barkComboThreshold" class="mono-val">0.130</span>
+          </div>
+          <input id="slider-barkComboThreshold" type="range" min="0.04" max="0.45" step="0.005" value="0.13" />
         </div>
 
         <div class="slider-item">
@@ -599,17 +379,17 @@
       <div class="cal-steps">
         <div id="cal-box-silence" class="cal-step-box">
           <strong>ขั้นที่ 1: เงียบ 2 วินาที</strong>
-          <span>วัดระดับเสียงรบกวนรอบข้าง (noiseFloor)</span>
+          <span>วัด noiseFloor</span>
           <button id="btn-cal-silence" type="button" class="btn btn-sm">ทดสอบขั้น 1</button>
         </div>
         <div id="cal-box-dekvan" class="cal-step-box">
           <strong>ขั้นที่ 2: ลาก "แง๊นนน" 3 วิ</strong>
-          <span>วัดเสียงลากยาว (dekVanPeak / Threshold)</span>
+          <span>วัดเกณฑ์แง๊น + เส้นนอนขับ</span>
           <button id="btn-cal-dekvan" type="button" class="btn btn-sm">ทดสอบขั้น 2</button>
         </div>
         <div id="cal-box-dog" class="cal-step-box">
           <strong>ขั้นที่ 3: เห่า "โฮ่ง!" 3 ครั้ง</strong>
-          <span>วัดแรงเห่าสั้นๆ ภายใน 6 วิ (barkThreshold)</span>
+          <span>วัดเพดานเห่า (ลดลง) + เส้นคอมโบ</span>
           <button id="btn-cal-dog" type="button" class="btn btn-sm">ทดสอบขั้น 3</button>
         </div>
       </div>
@@ -618,7 +398,7 @@
         <div id="cal-progress-bar" class="meter-fill cal"></div>
       </div>
       <div id="cal-status-text" style="font-size:0.9rem; color:var(--muted); margin-bottom:12px;">
-        กด "เริ่มคาลิเบรตครบ 3 ขั้นตอน" หรือทดสอบทีละขั้นได้เลย (ใช้ได้ทั้งไมค์จริงและปุ่มจำลอง)
+        กด "เริ่มคาลิเบรตครบ 3 ขั้นตอน" หรือทดสอบทีละขั้นได้เลย
       </div>
 
       <div class="controls-row">

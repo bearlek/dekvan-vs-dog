@@ -12,8 +12,9 @@ export class NetClient {
     this.connected = false;
     this.listeners = new Map();
     this.snapshots = [];
-    this.interpDelayMs = 45; // ~1.35 ticks at 30Hz for smooth 60fps interpolation
+    this.interpDelayMs = 45;
     this.lastDekVanSent = null;
+    this.lastDekVanLoudSent = null;
   }
 
   connect() {
@@ -25,7 +26,9 @@ export class NetClient {
     }
 
     if (typeof window.io !== 'function') {
-      throw new Error('Socket.IO client library (/socket.io/socket.io.js) is not loaded');
+      throw new Error(
+        'Socket.IO client library (/socket.io/socket.io.js) is not loaded'
+      );
     }
 
     const socket = window.io();
@@ -42,7 +45,9 @@ export class NetClient {
     });
 
     socket.on('connect_error', (err) => {
-      this._emit('connect_error', { message: err?.message || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้' });
+      this._emit('connect_error', {
+        message: err?.message || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้',
+      });
     });
 
     const serverEvents = [
@@ -107,9 +112,8 @@ export class NetClient {
     return this.socket;
   }
 
-  // Outbound Socket.IO actions
-  joinQueue() {
-    this._ensureConnected().emit('queue:join');
+  joinQueue(skins) {
+    this._ensureConnected().emit('queue:join', { skins });
   }
 
   leaveQueue() {
@@ -118,31 +122,41 @@ export class NetClient {
     }
   }
 
-  createRoom() {
-    this._ensureConnected().emit('room:create');
+  createRoom(skins) {
+    this._ensureConnected().emit('room:create', { skins });
   }
 
-  joinRoom(code) {
+  joinRoom(code, skins) {
     const normalized = String(code || '').trim().toUpperCase();
-    this._ensureConnected().emit('room:join', { code: normalized });
+    this._ensureConnected().emit('room:join', { code: normalized, skins });
   }
 
-  startBot(preferredRole = 'random') {
-    this._ensureConnected().emit('bot:start', { preferredRole });
+  startBot(preferredRole = 'random', skins) {
+    this._ensureConnected().emit('bot:start', { preferredRole, skins });
   }
 
-  sendDekVanInput(active) {
+  sendDekVanInput(active, loud = false) {
     const next = Boolean(active);
-    if (next === this.lastDekVanSent) return;
+    const nextLoud = next && Boolean(loud);
+    if (next === this.lastDekVanSent && nextLoud === this.lastDekVanLoudSent) {
+      return;
+    }
     this.lastDekVanSent = next;
+    this.lastDekVanLoudSent = nextLoud;
     if (this.socket && this.connected) {
-      this.socket.emit('input:dekvan', { active: next });
+      this.socket.emit('input:dekvan', { active: next, loud: nextLoud });
     }
   }
 
-  sendBark() {
+  sendBark(isCombo = false) {
     if (this.socket && this.connected) {
-      this.socket.emit('input:bark');
+      this.socket.emit('input:bark', { isCombo: Boolean(isCombo) });
+    }
+  }
+
+  sendSkill() {
+    if (this.socket && this.connected) {
+      this.socket.emit('input:skill');
     }
   }
 
@@ -154,6 +168,7 @@ export class NetClient {
 
   leaveGame() {
     this.lastDekVanSent = null;
+    this.lastDekVanLoudSent = null;
     this.resetInterpolation();
     if (this.socket && this.connected) {
       this.socket.emit('game:leave');
@@ -163,6 +178,7 @@ export class NetClient {
   resetInterpolation() {
     this.snapshots = [];
     this.lastDekVanSent = null;
+    this.lastDekVanLoudSent = null;
   }
 
   _pushSnapshot(state) {
@@ -177,23 +193,16 @@ export class NetClient {
     }
   }
 
-  /**
-   * Returns a smoothly interpolated game state for 60fps rendering
-   * between 30Hz server snapshots.
-   */
   getInterpolatedState(nowMs = performance.now()) {
     const len = this.snapshots.length;
     if (len === 0) return null;
     if (len === 1) return this.snapshots[0].state;
 
     const targetMs = nowMs - this.interpDelayMs;
-
-    // If older than buffered history, return earliest snapshot
     if (targetMs <= this.snapshots[0].recvMs) {
       return this.snapshots[0].state;
     }
 
-    // Find straddling pair [i, i+1]
     for (let i = 0; i < len - 1; i += 1) {
       const a = this.snapshots[i];
       const b = this.snapshots[i + 1];
@@ -204,7 +213,6 @@ export class NetClient {
       }
     }
 
-    // Extrapolate slightly from latest snapshot if packet hasn't arrived yet
     const latest = this.snapshots[len - 1];
     const dtSec = clamp((targetMs - latest.recvMs) / 1000, 0, 0.05);
     const s = latest.state;
@@ -236,12 +244,20 @@ export class NetClient {
         pos: lerp(a.dekvan.pos, b.dekvan.pos, t),
         speed: lerp(a.dekvan.speed, b.dekvan.speed, t),
         sustain: lerp(a.dekvan.sustain || 0, b.dekvan.sustain || 0, t),
+        continuousSustainSec: lerp(
+          a.dekvan.continuousSustainSec || 0,
+          b.dekvan.continuousSustainSec || 0,
+          t
+        ),
+        supermanMs: lerp(a.dekvan.supermanMs || 0, b.dekvan.supermanMs || 0, t),
+        wheelieMs: lerp(a.dekvan.wheelieMs || 0, b.dekvan.wheelieMs || 0, t),
       },
       dog: {
         ...b.dog,
         pos: lerp(a.dog.pos, b.dog.pos, t),
         speed: lerp(a.dog.speed, b.dog.speed, t),
         stamina: lerp(a.dog.stamina, b.dog.stamina, t),
+        leapMs: lerp(a.dog.leapMs || 0, b.dog.leapMs || 0, t),
       },
     };
   }

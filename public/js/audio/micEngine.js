@@ -2,7 +2,9 @@ const DEFAULT_THRESHOLDS = Object.freeze({
   noiseFloor: 0.015,
   dekVanThreshold: 0.06,
   dekVanPeak: 0.25,
-  barkThreshold: 0.12,
+  dekVanLoudThreshold: 0.15,
+  barkThreshold: 0.06,
+  barkComboThreshold: 0.13,
   barkCooldownMs: 180,
 });
 
@@ -11,10 +13,7 @@ const LPF_HZ = 3000;
 const ANALYSER_FFT_SIZE = 1024;
 const SUSTAIN_RAMP_SEC = 2.2;
 const SUSTAIN_DECAY_SEC = 0.65;
-const RHYTHM_MIN_MS = 250;
-const RHYTHM_MAX_MS = 670;
-const RHYTHM_TOLERANCE = 0.20;
-const RHYTHM_BREAK_MS = 1200;
+const MAX_COMBO_STACKS = 5;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -41,8 +40,9 @@ function computeRms(analyser, floatBuf, byteBuf) {
 }
 
 /**
- * Web Audio microphone capture and voice/sound feature detector for
- * Dek Van (sustained revving) and Soi Dog (percussive bark onset + rhythm).
+ * Web Audio microphone capture and voice/sound feature detector for v2:
+ * - Dek Van: sustained revving + loud Superman threshold
+ * - Soi Dog: lowered bark onset threshold + loudness combo line (0..5 stacks)
  */
 export class MicEngine {
   constructor(initialThresholds = {}) {
@@ -65,28 +65,29 @@ export class MicEngine {
     this._micActive = false;
 
     this._simDekVan = false;
+    this._simDekVanLoud = false;
     this._simBarkSpikeUntil = 0;
     this._simBarkLevel = 0;
     this._simBarkPendingFrame = false;
 
     this._micDekVanActive = false;
+    this._micDekVanLoud = false;
     this._prevFilteredRms = 0;
     this._barkArmed = true;
     this._lastMicBarkTs = 0;
-    this._lastAnyBarkTs = 0;
-    this._prevIntervalMs = 0;
 
     this._metrics = {
       rawRms: 0,
       filteredRms: 0,
       normalizedLevel: 0,
       dekVanActive: false,
+      dekVanLoud: false,
       dekVanSustainPct: 0,
       barkDetected: false,
       barkCount: 0,
-      barkIntervalMs: 0,
-      isRhythmic: false,
-      rhythmCombo: 0,
+      isCombo: false,
+      comboStacks: 0,
+      comboBarkCount: 0,
     };
 
     this._dekVanListeners = new Set();
@@ -94,9 +95,6 @@ export class MicEngine {
     this._frameListeners = new Set();
   }
 
-  /**
-   * Request microphone permission and build the 200Hz-3000Hz bandpass analysis graph.
-   */
   async start() {
     if (this._micActive) {
       await this.resumeIfSuspended();
@@ -169,9 +167,6 @@ export class MicEngine {
     }
   }
 
-  /**
-   * Stop microphone tracks, disconnect audio nodes, and stop the processing loop.
-   */
   stop() {
     if (this._rafId !== null) {
       cancelAnimationFrame(this._rafId);
@@ -181,25 +176,19 @@ export class MicEngine {
     if (this._source) {
       try {
         this._source.disconnect();
-      } catch (_) {
-        // Ignore already-disconnected errors.
-      }
+      } catch (_) {}
       this._source = null;
     }
     if (this._highpass) {
       try {
         this._highpass.disconnect();
-      } catch (_) {
-        // Ignore.
-      }
+      } catch (_) {}
       this._highpass = null;
     }
     if (this._lowpass) {
       try {
         this._lowpass.disconnect();
-      } catch (_) {
-        // Ignore.
-      }
+      } catch (_) {}
       this._lowpass = null;
     }
 
@@ -213,12 +202,15 @@ export class MicEngine {
 
     this._micActive = false;
     this._micDekVanActive = false;
+    this._micDekVanLoud = false;
     this._simDekVan = false;
+    this._simDekVanLoud = false;
     this._lastFrameTs = 0;
 
-    if (this._metrics.dekVanActive) {
+    if (this._metrics.dekVanActive || this._metrics.dekVanLoud) {
       this._metrics.dekVanActive = false;
-      this._emitDekVanChange(false);
+      this._metrics.dekVanLoud = false;
+      this._emitDekVanChange(false, false);
     }
     this._metrics.rawRms = 0;
     this._metrics.filteredRms = 0;
@@ -226,9 +218,6 @@ export class MicEngine {
     this._metrics.barkDetected = false;
   }
 
-  /**
-   * Resume the AudioContext if mobile Safari/Chrome suspended it.
-   */
   async resumeIfSuspended() {
     if (this._audioCtx && this._audioCtx.state === 'suspended') {
       await this._audioCtx.resume();
@@ -251,11 +240,24 @@ export class MicEngine {
     if (Number.isFinite(partial.dekVanPeak)) {
       next.dekVanPeak = clamp(partial.dekVanPeak, 0.02, 1.0);
     }
+    if (Number.isFinite(partial.dekVanLoudThreshold)) {
+      next.dekVanLoudThreshold = clamp(partial.dekVanLoudThreshold, 0.02, 0.95);
+    }
     if (Number.isFinite(partial.barkThreshold)) {
-      next.barkThreshold = clamp(partial.barkThreshold, 0.01, 0.9);
+      next.barkThreshold = clamp(partial.barkThreshold, 0.008, 0.9);
+    }
+    if (Number.isFinite(partial.barkComboThreshold)) {
+      next.barkComboThreshold = clamp(partial.barkComboThreshold, 0.02, 0.95);
     }
     if (Number.isFinite(partial.barkCooldownMs)) {
       next.barkCooldownMs = clamp(partial.barkCooldownMs, 50, 1000);
+    }
+    // Keep high lines above base lines
+    if (next.barkComboThreshold < next.barkThreshold + 0.015) {
+      next.barkComboThreshold = clamp(next.barkThreshold + 0.04, 0.025, 0.95);
+    }
+    if (next.dekVanLoudThreshold < next.dekVanThreshold + 0.015) {
+      next.dekVanLoudThreshold = clamp(next.dekVanThreshold + 0.05, 0.025, 0.95);
     }
     this._thresholds = next;
     return this.getThresholds();
@@ -271,13 +273,11 @@ export class MicEngine {
 
   resetStats() {
     this._lastMicBarkTs = 0;
-    this._lastAnyBarkTs = 0;
-    this._prevIntervalMs = 0;
     this._metrics.barkDetected = false;
     this._metrics.barkCount = 0;
-    this._metrics.barkIntervalMs = 0;
-    this._metrics.isRhythmic = false;
-    this._metrics.rhythmCombo = 0;
+    this._metrics.isCombo = false;
+    this._metrics.comboStacks = 0;
+    this._metrics.comboBarkCount = 0;
     this._metrics.dekVanSustainPct = 0;
   }
 
@@ -300,25 +300,32 @@ export class MicEngine {
   }
 
   /**
-   * Toggle simulated sustained "แง๊นนน" input for QA and mic-less play.
+   * Toggle simulated sustained "แง๊นนน" input (normal or loud Superman pose).
    */
-  setSimulatedDekVan(active) {
-    const next = Boolean(active);
-    if (this._simDekVan === next) return;
-    this._simDekVan = next;
+  setSimulatedDekVan(active, loud = false) {
+    const nextActive = Boolean(active);
+    const nextLoud = nextActive && Boolean(loud);
+    if (this._simDekVan === nextActive && this._simDekVanLoud === nextLoud) {
+      return;
+    }
+    this._simDekVan = nextActive;
+    this._simDekVanLoud = nextLoud;
     this._ensureLoop();
     this._syncDekVanState();
   }
 
   /**
-   * Trigger a simulated percussive "โฮ่ง!" bark onset for QA and mic-less play.
+   * Trigger a simulated percussive "โฮ่ง!" bark (normal or loud combo).
    */
-  triggerSimulatedBark() {
+  triggerSimulatedBark(isCombo = false) {
     const nowMs = performance.now();
-    this._simBarkLevel = Math.max(this._thresholds.barkThreshold * 1.35, 0.22);
+    const hitCombo = Boolean(isCombo);
+    this._simBarkLevel = hitCombo
+      ? Math.max(this._thresholds.barkComboThreshold * 1.25, 0.22)
+      : Math.max(this._thresholds.barkThreshold * 1.35, 0.085);
     this._simBarkSpikeUntil = nowMs + 110;
     this._simBarkPendingFrame = true;
-    this._recordBark(nowMs, this._simBarkLevel, true);
+    this._recordBark(nowMs, this._simBarkLevel, true, hitCombo);
     this._ensureLoop();
   }
 
@@ -333,9 +340,10 @@ export class MicEngine {
   }
 
   _processFrame(nowMs) {
-    const dtSec = this._lastFrameTs > 0
-      ? clamp((nowMs - this._lastFrameTs) / 1000, 0.001, 0.1)
-      : 1 / 60;
+    const dtSec =
+      this._lastFrameTs > 0
+        ? clamp((nowMs - this._lastFrameTs) / 1000, 0.001, 0.1)
+        : 1 / 60;
     this._lastFrameTs = nowMs;
 
     let rawRms = 0;
@@ -346,10 +354,17 @@ export class MicEngine {
       filteredRms = computeRms(this._analyser, this._floatBuf, this._byteBuf);
     }
 
-    // Add synthetic meter signal when simulation buttons are used so meters stay responsive.
     if (this._simDekVan) {
       const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
-      const simLevel = Math.max(this._thresholds.dekVanPeak * 0.82, this._thresholds.dekVanThreshold * 1.6) * jitter;
+      const simLevel = this._simDekVanLoud
+        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.24) * jitter
+        : clamp(
+            (this._thresholds.dekVanThreshold +
+              this._thresholds.dekVanLoudThreshold) *
+              0.52,
+            this._thresholds.dekVanThreshold * 1.35,
+            this._thresholds.dekVanLoudThreshold * 0.86
+          ) * jitter;
       filteredRms = Math.max(filteredRms, simLevel);
       rawRms = Math.max(rawRms, simLevel * 1.1);
     }
@@ -360,20 +375,41 @@ export class MicEngine {
       rawRms = Math.max(rawRms, spike * 1.15);
     }
 
-    const { noiseFloor, dekVanThreshold, dekVanPeak, barkThreshold, barkCooldownMs } = this._thresholds;
-    const span = Math.max(0.02, dekVanPeak - noiseFloor);
+    const {
+      noiseFloor,
+      dekVanThreshold,
+      dekVanPeak,
+      dekVanLoudThreshold,
+      barkThreshold,
+      barkComboThreshold,
+      barkCooldownMs,
+    } = this._thresholds;
+
+    const meterMax = Math.max(
+      0.04,
+      dekVanPeak,
+      dekVanLoudThreshold * 1.25,
+      barkComboThreshold * 1.25
+    );
+    const span = Math.max(0.02, meterMax - noiseFloor);
     const normalizedLevel = clamp((filteredRms - noiseFloor) / span, 0, 1);
 
-    // Dek Van sustain detection with hysteresis to prevent edge chatter.
+    // Dek Van sustain + loud Superman detection with hysteresis
     const releaseThreshold = dekVanThreshold * 0.75;
+    const loudReleaseThreshold = dekVanLoudThreshold * 0.85;
     if (this._micActive) {
-      if (this._micDekVanActive) {
-        this._micDekVanActive = filteredRms >= releaseThreshold;
-      } else {
-        this._micDekVanActive = filteredRms >= dekVanThreshold;
-      }
+      this._micDekVanActive = this._micDekVanActive
+        ? filteredRms >= releaseThreshold
+        : filteredRms >= dekVanThreshold;
+
+      this._micDekVanLoud =
+        this._micDekVanActive &&
+        (this._micDekVanLoud
+          ? filteredRms >= loudReleaseThreshold
+          : filteredRms >= dekVanLoudThreshold);
     } else {
       this._micDekVanActive = false;
+      this._micDekVanLoud = false;
     }
 
     this._metrics.rawRms = rawRms;
@@ -382,7 +418,7 @@ export class MicEngine {
 
     this._syncDekVanState();
 
-    // Update Dek Van sustain percentage (0-100%).
+    // Update Dek Van sustain percentage (0-100%)
     if (this._metrics.dekVanActive) {
       this._metrics.dekVanSustainPct = clamp(
         this._metrics.dekVanSustainPct + (dtSec / SUSTAIN_RAMP_SEC) * 100,
@@ -397,20 +433,20 @@ export class MicEngine {
       );
     }
 
-    // Clear previous frame's barkDetected unless a simulated bark is waiting to be delivered on-frame.
     let barkDetectedThisFrame = false;
     if (this._simBarkPendingFrame) {
       barkDetectedThisFrame = true;
       this._simBarkPendingFrame = false;
     }
 
-    // Mic bark onset detection.
+    // Mic bark onset detection (lowered ceiling + loudness combo line)
     if (this._micActive) {
       if (filteredRms < barkThreshold * 0.65) {
         this._barkArmed = true;
       }
       const delta = filteredRms - this._prevFilteredRms;
-      const hasOnsetSpike = this._barkArmed || delta >= Math.max(0.015, barkThreshold * 0.25);
+      const hasOnsetSpike =
+        this._barkArmed || delta >= Math.max(0.01, barkThreshold * 0.22);
       if (
         filteredRms >= barkThreshold &&
         hasOnsetSpike &&
@@ -418,24 +454,14 @@ export class MicEngine {
       ) {
         this._lastMicBarkTs = nowMs;
         this._barkArmed = false;
-        this._recordBark(nowMs, filteredRms, false);
+        const isCombo = filteredRms >= barkComboThreshold;
+        this._recordBark(nowMs, filteredRms, false, isCombo);
         barkDetectedThisFrame = true;
       }
     }
 
     this._metrics.barkDetected = barkDetectedThisFrame;
     this._prevFilteredRms = filteredRms;
-
-    // Reset rhythm streak if player stops barking for too long.
-    if (
-      this._lastAnyBarkTs > 0 &&
-      nowMs - this._lastAnyBarkTs > RHYTHM_BREAK_MS &&
-      (this._metrics.isRhythmic || this._metrics.rhythmCombo > 0)
-    ) {
-      this._metrics.isRhythmic = false;
-      this._metrics.rhythmCombo = 0;
-      this._prevIntervalMs = 0;
-    }
 
     const snapshot = this.getMetrics();
     for (const cb of this._frameListeners) {
@@ -449,65 +475,50 @@ export class MicEngine {
 
   _syncDekVanState() {
     const nextActive = this._simDekVan || this._micDekVanActive;
-    if (nextActive !== this._metrics.dekVanActive) {
+    const nextLoud = nextActive && (this._simDekVanLoud || this._micDekVanLoud);
+    if (
+      nextActive !== this._metrics.dekVanActive ||
+      nextLoud !== this._metrics.dekVanLoud
+    ) {
       this._metrics.dekVanActive = nextActive;
-      this._emitDekVanChange(nextActive);
+      this._metrics.dekVanLoud = nextLoud;
+      this._emitDekVanChange(nextActive, nextLoud);
     }
   }
 
-  _emitDekVanChange(active) {
+  _emitDekVanChange(active, loud) {
     for (const cb of this._dekVanListeners) {
       try {
-        cb(active);
+        cb(active, loud);
       } catch (err) {
         console.error('[MicEngine] onDekVanChange listener error:', err);
       }
     }
   }
 
-  _recordBark(nowMs, level, simulated) {
-    let intervalMs = 0;
-    if (this._lastAnyBarkTs > 0) {
-      intervalMs = Math.round(nowMs - this._lastAnyBarkTs);
-    }
-    this._lastAnyBarkTs = nowMs;
+  _recordBark(nowMs, level, simulated, explicitCombo = null) {
+    const isCombo =
+      explicitCombo !== null
+        ? Boolean(explicitCombo)
+        : level >= this._thresholds.barkComboThreshold;
 
-    let isRhythmic = false;
-    let combo = this._metrics.rhythmCombo;
-
-    if (intervalMs >= RHYTHM_MIN_MS && intervalMs <= RHYTHM_MAX_MS) {
-      if (this._prevIntervalMs > 0) {
-        const diff = Math.abs(intervalMs - this._prevIntervalMs);
-        if (diff <= this._prevIntervalMs * RHYTHM_TOLERANCE) {
-          combo += 1;
-          isRhythmic = true;
-        } else {
-          combo = 1;
-          isRhythmic = false;
-        }
-      } else {
-        combo = 1;
-        isRhythmic = false;
-      }
-      this._prevIntervalMs = intervalMs;
-    } else {
-      combo = 0;
-      isRhythmic = false;
-      this._prevIntervalMs = 0;
+    if (isCombo) {
+      this._metrics.comboStacks = Math.min(
+        MAX_COMBO_STACKS,
+        this._metrics.comboStacks + 1
+      );
+      this._metrics.comboBarkCount += 1;
     }
 
     this._metrics.barkDetected = true;
     this._metrics.barkCount += 1;
-    this._metrics.barkIntervalMs = intervalMs;
-    this._metrics.isRhythmic = isRhythmic;
-    this._metrics.rhythmCombo = combo;
+    this._metrics.isCombo = isCombo;
 
     const eventData = {
       timestamp: nowMs,
       count: this._metrics.barkCount,
-      intervalMs,
-      isRhythmic,
-      rhythmCombo: combo,
+      isCombo,
+      comboStacks: this._metrics.comboStacks,
       level,
       simulated,
     };
