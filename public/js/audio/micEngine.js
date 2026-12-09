@@ -14,7 +14,6 @@ const ANALYSER_FFT_SIZE = 1024;
 const SUSTAIN_RAMP_SEC = 2.2;
 const SUSTAIN_DECAY_SEC = 0.65;
 const MAX_COMBO_STACKS = 5;
-const DEKVAN_VOICE_GAIN = 3;
 const DEKVAN_BAR_DRAIN_PER_SEC = 0.38;
 const DEKVAN_BAR_SIM_FILL_PER_SEC = 2.0;
 
@@ -86,7 +85,6 @@ export class MicEngine {
       dekVanRms: 0,
       normalizedLevel: 0,
       dekVanNormalizedLevel: 0,
-      dekVanGain: DEKVAN_VOICE_GAIN,
       dekVanActive: false,
       dekVanLoud: false,
       dekVanSustainPct: 0,
@@ -380,11 +378,8 @@ export class MicEngine {
     } = this._thresholds;
 
     let filteredRms = micFilteredRms;
-    // Apply 3x voice gain multiplier above noise floor for Dek Van only
-    const micDekVanRms =
-      micFilteredRms > noiseFloor
-        ? noiseFloor + (micFilteredRms - noiseFloor) * DEKVAN_VOICE_GAIN
-        : micFilteredRms;
+    // 1x mic signal (no multiplier) for Dek Van
+    const micDekVanRms = micFilteredRms;
     let dekVanRms = micDekVanRms;
 
     if (this._simDekVan) {

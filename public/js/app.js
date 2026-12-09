@@ -260,7 +260,7 @@ function configureRoleHud(role, mode) {
     : 'เห่า "โฮ่ง!" แตะเส้นแดง = +1 สแตกคอมโบ · ครบ 5 สแตก กดโดดงับกลางอากาศ!';
 
   dom.micMeterTitle.textContent = isDekvan
-    ? '🎙️ หลอดเสียง x3 (ส่งเสียงเติม · ค่อยๆ ลด)'
+    ? '🎙️ หลอดเสียง (ส่งเสียงเติม · ค่อยๆ ลด)'
     : '🎙️ เสียงไมค์ (ขาว=เห่า · แดง=คอมโบ)';
   dom.gaugeLabel.textContent = isDekvan
     ? '🔥 พลังลากเสียง (Sustain)'
