@@ -11,7 +11,6 @@ export class SoiRenderer {
     this.smokeParticles = [];
     this.paperParticles = [];
     this.barkEffects = [];
-    this.sweatParticles = [];
     this.lastBarkStamp = null;
     this.barkAnimTimer = 0;
     this.lastTimeMs = performance.now();
@@ -43,7 +42,6 @@ export class SoiRenderer {
   resetEffects() {
     this.smokeParticles = [];
     this.barkEffects = [];
-    this.sweatParticles = [];
     this.lastBarkStamp = null;
     this.barkAnimTimer = 0;
   }
@@ -85,11 +83,8 @@ export class SoiRenderer {
     const dog = state?.dog || {
       pos: GAME_CONFIG.DOG_START,
       speed: 0,
-      stamina: 100,
-      maxStamina: 100,
       comboStacks: 0,
       isCombo: false,
-      exhaustedMs: 0,
       lastBarkMs: null,
       leapMs: 0,
     };
@@ -506,28 +501,6 @@ export class SoiRenderer {
         this.barkEffects.splice(i, 1);
       }
     }
-
-    if (dog.exhaustedMs > 0 && Math.random() < 0.35) {
-      this.sweatParticles.push({
-        x: dogX + 12 + (Math.random() - 0.5) * 18,
-        y: 392,
-        vx: -25 + (Math.random() - 0.5) * 30,
-        vy: -50 - Math.random() * 30,
-        age: 0,
-        maxAge: 0.45,
-      });
-    }
-    for (let i = this.sweatParticles.length - 1; i >= 0; i--) {
-      const s = this.sweatParticles[i];
-      s.age += dt;
-      if (s.age >= s.maxAge) {
-        this.sweatParticles.splice(i, 1);
-        continue;
-      }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vy += 180 * dt;
-    }
   }
 
   _drawSpeedLines(ctx, W, H, maxSpeed) {
@@ -931,7 +904,6 @@ export class SoiRenderer {
     if (x < -140 || x > this.logicalWidth + 140) return;
 
     const speed = dog.speed || 0;
-    const isExhausted = (dog.exhaustedMs || 0) > 0;
     const comboStacks = dog.comboStacks || 0;
     const leapMs = dog.leapMs || 0;
     const isLeaping = leapMs > 0;
@@ -960,7 +932,7 @@ export class SoiRenderer {
     ctx.fill();
 
     // Stack aura when comboStacks >= 2 (golden -> blazing at 5)
-    if (comboStacks >= 2 && !isExhausted) {
+    if (comboStacks >= 2) {
       const glowRadius = 34 + comboStacks * 3 + Math.sin(this.animClock * 18) * 4;
       const aura = ctx.createRadialGradient(0, -2, 8, 0, -2, glowRadius);
       aura.addColorStop(0, comboStacks >= 5 ? 'rgba(255, 90, 95, 0.9)' : 'rgba(255, 220, 75, 0.85)');
@@ -981,7 +953,7 @@ export class SoiRenderer {
       ? 14
       : isRedLight
         ? 0
-        : Math.sin(gallopPhase) * (isExhausted ? 4 : 12);
+        : Math.sin(gallopPhase) * 12;
     ctx.strokeStyle = skin.coat;
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
@@ -1118,23 +1090,10 @@ export class SoiRenderer {
     ctx.fill();
 
     // Eye
-    if (isExhausted) {
-      ctx.strokeStyle = '#14101f';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(8, -15);
-      ctx.lineTo(13, -13);
-      ctx.stroke();
-      ctx.fillStyle = '#ff6b8b';
-      ctx.beginPath();
-      ctx.ellipse(20, -4, 3, 5, 0.25, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = '#14101f';
-      ctx.beginPath();
-      ctx.arc(10, -14, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = '#14101f';
+    ctx.beginPath();
+    ctx.arc(10, -14, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore(); // end neck/head
 
@@ -1164,11 +1123,6 @@ export class SoiRenderer {
       ctx.translate(8, -56);
       this._drawComicBubble(ctx, 'โดด!!', '#ff7a1a', '#ffffff');
       ctx.restore();
-    } else if (isExhausted) {
-      ctx.save();
-      ctx.translate(-6, -54);
-      this._drawComicBubble(ctx, 'แฮ่กๆ', '#d8f3dc', '#14101f');
-      ctx.restore();
     } else if (isRedLight) {
       ctx.save();
       ctx.translate(0, -54);
@@ -1177,13 +1131,6 @@ export class SoiRenderer {
     }
 
     ctx.restore();
-
-    ctx.fillStyle = '#72efdd';
-    for (const s of this.sweatParticles) {
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   /**

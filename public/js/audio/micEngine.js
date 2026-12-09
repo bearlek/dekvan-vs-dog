@@ -1,8 +1,8 @@
 const DEFAULT_THRESHOLDS = Object.freeze({
   noiseFloor: 0.008,
-  dekVanThreshold: 0.03,
-  dekVanPeak: 0.125,
-  dekVanLoudThreshold: 0.075,
+  dekVanThreshold: 0.0225,
+  dekVanPeak: 0.094,
+  dekVanLoudThreshold: 0.056,
   barkThreshold: 0.03,
   barkComboThreshold: 0.065,
   barkCooldownMs: 180,
@@ -241,7 +241,7 @@ export class MicEngine {
       next.dekVanPeak = clamp(partial.dekVanPeak, 0.015, 1.0);
     }
     if (Number.isFinite(partial.dekVanLoudThreshold)) {
-      next.dekVanLoudThreshold = clamp(partial.dekVanLoudThreshold, 0.012, 0.8);
+      next.dekVanLoudThreshold = clamp(partial.dekVanLoudThreshold, 0.01, 0.8);
     }
     if (Number.isFinite(partial.barkThreshold)) {
       next.barkThreshold = clamp(partial.barkThreshold, 0.004, 0.6);
@@ -357,7 +357,7 @@ export class MicEngine {
     if (this._simDekVan) {
       const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
       const simLevel = this._simDekVanLoud
-        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.12) * jitter
+        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.09) * jitter
         : clamp(
             (this._thresholds.dekVanThreshold +
               this._thresholds.dekVanLoudThreshold) *

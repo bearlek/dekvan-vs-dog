@@ -163,11 +163,8 @@ export function createAppServer(options = {}) {
       dog: {
         pos: Number(state.dog.pos.toFixed(2)),
         speed: Number(state.dog.speed.toFixed(2)),
-        stamina: Number(state.dog.stamina.toFixed(2)),
-        maxStamina: state.dog.maxStamina,
         comboStacks: state.dog.comboStacks,
         isCombo: state.dog.isCombo ? 1 : 0,
-        exhaustedMs: Math.round(state.dog.exhaustedMs),
         lastBarkMs:
           state.dog.lastBarkMs !== null ? Math.round(state.dog.lastBarkMs) : null,
         leapMs: Math.round(state.dog.leapMs),

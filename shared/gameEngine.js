@@ -31,10 +31,8 @@ export class GameEngine {
     this.dog = {
       pos: this.config.DOG_START,
       speed: this.config.DOG_BASE_SPEED,
-      stamina: this.config.DOG_STAMINA_MAX,
       comboStacks: 0,
       isCombo: false,
-      exhaustedMs: 0,
       lastBarkMs: null,
       leapMs: 0,
       barkCount: 0,
@@ -98,17 +96,6 @@ export class GameEngine {
         isCombo: false,
         comboStacks: this.dog.comboStacks,
         leapReady: this.dog.comboStacks >= cfg.DOG_LEAP_STACKS_REQUIRED,
-        exhausted: this.dog.exhaustedMs > 0,
-      };
-    }
-
-    if (this.dog.exhaustedMs > 0) {
-      return {
-        accepted: false,
-        isCombo: false,
-        comboStacks: this.dog.comboStacks,
-        leapReady: this.dog.comboStacks >= cfg.DOG_LEAP_STACKS_REQUIRED,
-        exhausted: true,
       };
     }
 
@@ -121,7 +108,6 @@ export class GameEngine {
         isCombo: this.dog.isCombo,
         comboStacks: this.dog.comboStacks,
         leapReady: this.dog.comboStacks >= cfg.DOG_LEAP_STACKS_REQUIRED,
-        exhausted: false,
       };
     }
 
@@ -134,19 +120,6 @@ export class GameEngine {
       this.dog.comboBarkCount += 1;
     }
     this.dog.isCombo = hitCombo;
-
-    const cost = hitCombo
-      ? cfg.DOG_COMBO_STAMINA_COST
-      : cfg.DOG_BARK_STAMINA_COST;
-    this.dog.stamina = Math.max(0, this.dog.stamina - cost);
-
-    let exhausted = false;
-    if (this.dog.stamina <= 0) {
-      exhausted = true;
-      this.dog.exhaustedMs = cfg.DOG_EXHAUST_DURATION_MS;
-      this.dog.isCombo = false;
-      // Note: comboStacks persist across soft barks and exhaustion per v2 spec!
-    }
 
     const comboMultiplier = hitCombo
       ? cfg.DOG_COMBO_BONUS_MULT * (1 + Math.min(this.dog.comboStacks, 5) * 0.04)
@@ -163,7 +136,6 @@ export class GameEngine {
       isCombo: hitCombo,
       comboStacks: this.dog.comboStacks,
       leapReady: this.dog.comboStacks >= cfg.DOG_LEAP_STACKS_REQUIRED,
-      exhausted,
     };
   }
 
@@ -173,7 +145,6 @@ export class GameEngine {
       return { accepted: false, leapMs: 0, comboStacks: this.dog.comboStacks };
     }
     if (
-      this.dog.exhaustedMs > 0 ||
       this.dog.leapMs > 0 ||
       this.dog.comboStacks < cfg.DOG_LEAP_STACKS_REQUIRED
     ) {
@@ -284,30 +255,16 @@ export class GameEngine {
       }
     }
 
-    // 3. Dog leap & speed physics
+    // 3. Dog leap & speed physics (no stamina/exhaustion limit)
     if (this.dog.leapMs > 0) {
       this.dog.leapMs = Math.max(0, this.dog.leapMs - dtMs);
     }
 
-    if (this.dog.exhaustedMs > 0) {
-      this.dog.exhaustedMs = Math.max(0, this.dog.exhaustedMs - dtMs);
-      const pantSpeed = cfg.DOG_BASE_SPEED * 0.65;
-      this.dog.speed =
-        pantSpeed +
-        (this.dog.speed - pantSpeed) *
-          Math.exp(-cfg.DOG_SPEED_DECAY_RATE * 1.5 * dt);
-    } else {
-      const decayFactor = this.dog.leapMs > 0 ? 0.5 : 1;
-      this.dog.speed =
-        cfg.DOG_BASE_SPEED +
-        (this.dog.speed - cfg.DOG_BASE_SPEED) *
-          Math.exp(-cfg.DOG_SPEED_DECAY_RATE * decayFactor * dt);
-    }
-
-    this.dog.stamina = Math.min(
-      cfg.DOG_STAMINA_MAX,
-      this.dog.stamina + cfg.DOG_STAMINA_REGEN_PER_SEC * dt
-    );
+    const decayFactor = this.dog.leapMs > 0 ? 0.5 : 1;
+    this.dog.speed =
+      cfg.DOG_BASE_SPEED +
+      (this.dog.speed - cfg.DOG_BASE_SPEED) *
+        Math.exp(-cfg.DOG_SPEED_DECAY_RATE * decayFactor * dt);
 
     // 4. Integrate positions
     this.dekvan.pos += this.dekvan.speed * dt;
@@ -363,11 +320,8 @@ export class GameEngine {
       dog: {
         pos: this.dog.pos,
         speed: this.dog.speed,
-        stamina: this.dog.stamina,
-        maxStamina: this.config.DOG_STAMINA_MAX,
         comboStacks: this.dog.comboStacks,
         isCombo: this.dog.isCombo,
-        exhaustedMs: this.dog.exhaustedMs,
         lastBarkMs: this.dog.lastBarkMs,
         leapMs: this.dog.leapMs,
       },
@@ -392,7 +346,6 @@ export class BotController {
 
     this.baseBeatMs = 340 + this.rng() * 140;
     this.nextBarkMs = null;
-    this.recovering = false;
   }
 
   update(engine, nowMs) {
@@ -447,20 +400,6 @@ export class BotController {
   }
 
   #updateDog(engine, state, nowMs) {
-    if (state.dog.exhaustedMs > 0) {
-      this.recovering = true;
-      this.nextBarkMs = nowMs + 250;
-      return { active: false, barked: false };
-    }
-
-    if (this.recovering) {
-      if (state.dog.stamina < 34) {
-        return { active: false, barked: false };
-      }
-      this.recovering = false;
-      this.nextBarkMs = nowMs;
-    }
-
     // Leap when 5 stacks are charged and within useful range (or Dek Van near finish)
     const gap = state.dekvan.pos - state.dog.pos;
     if (
@@ -473,12 +412,6 @@ export class BotController {
         this.nextBarkMs = nowMs + 260;
         return { active: true, barked: false, leaped: true };
       }
-    }
-
-    const dekvanNearFinish = state.dekvan.pos > state.trackLength - 200;
-    if (!dekvanNearFinish && state.dog.stamina < 16) {
-      this.recovering = true;
-      return { active: false, barked: false };
     }
 
     if (this.nextBarkMs === null) {

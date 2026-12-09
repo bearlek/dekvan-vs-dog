@@ -256,7 +256,6 @@ export class NetClient {
         ...b.dog,
         pos: lerp(a.dog.pos, b.dog.pos, t),
         speed: lerp(a.dog.speed, b.dog.speed, t),
-        stamina: lerp(a.dog.stamina, b.dog.stamina, t),
         leapMs: lerp(a.dog.leapMs || 0, b.dog.leapMs || 0, t),
       },
     };

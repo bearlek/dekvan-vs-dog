@@ -264,7 +264,7 @@ function configureRoleHud(role, mode) {
     : '🎙️ เสียงไมค์ (ขาว=เห่า · แดง=คอมโบ)';
   dom.gaugeLabel.textContent = isDekvan
     ? '🔥 พลังลากเสียง (Sustain)'
-    : '⚡ พลังความอึด (Stamina)';
+    : '🐾 สะสมสแตกโดด (Combo)';
   dom.simKeyHint.textContent = isDekvan
     ? 'Spacebar = แง๊นปกติ · E / ↑ = กดยกล้อ (เมื่อครบ 3 วิ)'
     : 'Spacebar = โฮ่ง! ปกติ · E / ↑ = กดโดด (เมื่อครบ 5 สแตก)';
@@ -458,24 +458,23 @@ function updateRaceHudTelemetry(state) {
       dom.hudSkillPill.textContent = `ชาร์จยกล้อ: ${sec.toFixed(1)}/3.0วิ`;
     }
   } else {
-    const maxStam = myUnit.maxStamina || GAME_CONFIG.DOG_STAMINA_MAX;
-    const pct = Math.round(((myUnit.stamina || 0) / maxStam) * 100);
-    dom.gaugeValueText.textContent = `${pct}%`;
-    dom.gaugeFill.style.width = `${pct}%`;
-    const isExhausted = (myUnit.exhaustedMs || 0) > 0;
     const stacks = myUnit.comboStacks || 0;
-    dom.gaugeFill.className = `meter-fill gauge-fill${isExhausted ? ' exhausted' : stacks >= 2 ? ' rhythm' : ''}`;
+    const pct = Math.round((stacks / GAME_CONFIG.DOG_LEAP_STACKS_REQUIRED) * 100);
+    dom.gaugeValueText.textContent = `${stacks}/${GAME_CONFIG.DOG_LEAP_STACKS_REQUIRED}`;
+    dom.gaugeFill.style.width = `${pct}%`;
+    dom.gaugeFill.className = `meter-fill gauge-fill${stacks >= 2 ? ' rhythm' : ''}`;
     dom.hudSpeedPill.textContent = `ความเร็ว: ${Math.round(myUnit.speed || 0)} m/s`;
-    dom.hudExtraPill.textContent = isExhausted
-      ? `หอบแฮ่กๆ (${(myUnit.exhaustedMs / 1000).toFixed(1)}วิ)`
-      : `สแตกคอมโบ: ${stacks}/5`;
+    dom.hudExtraPill.textContent =
+      stacks >= GAME_CONFIG.DOG_LEAP_STACKS_REQUIRED
+        ? 'สแตกครบ 5/5! พร้อมโดด!'
+        : `สแตกคอมโบ: ${stacks}/5`;
 
     if ((myUnit.leapMs || 0) > 0) {
       dom.btnSkillAction.disabled = true;
       dom.btnSkillAction.classList.remove('ready');
       dom.btnSkillAction.textContent = '🦘 กำลังโดดงับ!';
       dom.hudSkillPill.textContent = 'กำลังพุ่งกลางอากาศ!';
-    } else if (stacks >= GAME_CONFIG.DOG_LEAP_STACKS_REQUIRED && !isExhausted) {
+    } else if (stacks >= GAME_CONFIG.DOG_LEAP_STACKS_REQUIRED) {
       dom.btnSkillAction.disabled = false;
       dom.btnSkillAction.classList.add('ready');
       dom.btnSkillAction.textContent = '🦘 กดโดดเลย! (5/5) [E/↑]';
@@ -508,11 +507,8 @@ function getPreviewIdleState() {
     dog: {
       pos: GAME_CONFIG.DOG_START,
       speed: 0,
-      stamina: GAME_CONFIG.DOG_STAMINA_MAX,
-      maxStamina: GAME_CONFIG.DOG_STAMINA_MAX,
       comboStacks: 0,
       isCombo: false,
-      exhaustedMs: 0,
       lastBarkMs: null,
       leapMs: 0,
     },

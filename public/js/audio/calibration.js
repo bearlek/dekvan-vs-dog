@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'dekvan_dog_calibration_v3';
+const STORAGE_KEY = 'dekvan_dog_calibration_v4';
 
 const STEP_DURATIONS_MS = Object.freeze({
   silence: 2000,
@@ -7,11 +7,11 @@ const STEP_DURATIONS_MS = Object.freeze({
 });
 
 const DEFAULT_PROFILE = Object.freeze({
-  version: 3,
+  version: 4,
   noiseFloor: 0.008,
-  dekVanThreshold: 0.03,
-  dekVanPeak: 0.125,
-  dekVanLoudThreshold: 0.075,
+  dekVanThreshold: 0.0225,
+  dekVanPeak: 0.094,
+  dekVanLoudThreshold: 0.056,
   barkThreshold: 0.03,
   barkComboThreshold: 0.065,
   barkCooldownMs: 180,
@@ -65,7 +65,7 @@ export class CalibrationManager {
     const merged = {
       ...current,
       ...(profile && typeof profile === 'object' ? profile : {}),
-      version: 3,
+      version: 4,
       updatedAt: Date.now(),
     };
     try {
@@ -162,25 +162,25 @@ export class CalibrationManager {
           const measuredPeak = Math.max(p85, maxRms * 0.85);
           const dekVanPeak = Number(
             clamp(
-              measuredPeak > noiseFloor + 0.01
+              measuredPeak > noiseFloor + 0.008
                 ? measuredPeak
-                : Math.max(noiseFloor * 4, 0.125),
-              0.03,
+                : Math.max(noiseFloor * 4, 0.094),
+              0.025,
               0.95
             ).toFixed(4)
           );
           const dekVanThreshold = Number(
             clamp(
-              noiseFloor + (dekVanPeak - noiseFloor) * 0.15,
-              noiseFloor + 0.006,
-              dekVanPeak * 0.65
+              noiseFloor + (dekVanPeak - noiseFloor) * 0.11,
+              noiseFloor + 0.005,
+              dekVanPeak * 0.6
             ).toFixed(4)
           );
           const dekVanLoudThreshold = Number(
             clamp(
-              noiseFloor + (dekVanPeak - noiseFloor) * 0.39,
-              dekVanThreshold + 0.012,
-              Math.max(dekVanPeak * 0.9, dekVanThreshold + 0.025)
+              noiseFloor + (dekVanPeak - noiseFloor) * 0.29,
+              dekVanThreshold + 0.01,
+              Math.max(dekVanPeak * 0.85, dekVanThreshold + 0.02)
             ).toFixed(4)
           );
           micEngine.setThresholds({

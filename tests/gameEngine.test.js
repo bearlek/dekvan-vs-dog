@@ -25,7 +25,8 @@ test('GameEngine initializes with expected defaults and reset()', () => {
   assert.equal(s0.trackLength, GAME_CONFIG.TRACK_LENGTH);
   assert.equal(s0.dekvan.pos, GAME_CONFIG.DEKVAN_START);
   assert.equal(s0.dog.pos, GAME_CONFIG.DOG_START);
-  assert.equal(s0.dog.stamina, GAME_CONFIG.DOG_STAMINA_MAX);
+  assert.equal(s0.dog.stamina, undefined);
+  assert.equal(s0.dog.exhaustedMs, undefined);
   assert.equal(s0.dog.comboStacks, 0);
   assert.equal(s0.dekvan.supermanMs, 0);
   assert.equal(s0.dekvan.wheelieReady, false);
@@ -95,25 +96,16 @@ test('Dog loudness combo stacks 0->5 persistently, boosts impulse, and enables L
   assert.equal(b1.accepted, true);
   assert.equal(b1.isCombo, false);
   assert.equal(b1.comboStacks, 0);
-  assert.equal(
-    engine.getState().dog.stamina,
-    GAME_CONFIG.DOG_STAMINA_MAX - GAME_CONFIG.DOG_BARK_STAMINA_COST
-  );
 
   // Too fast (< 180ms cooldown) -> rejected
   assert.equal(engine.triggerDogBark(100, true).accepted, false);
 
   // Loud combo barks build persistent stacks regardless of timing gap
-  const staminaBefore = engine.getState().dog.stamina;
   const speedBefore = engine.getState().dog.speed;
   const c1 = engine.triggerDogBark(1200, true);
   assert.equal(c1.accepted, true);
   assert.equal(c1.isCombo, true);
   assert.equal(c1.comboStacks, 1);
-  assert.equal(
-    engine.getState().dog.stamina,
-    staminaBefore - GAME_CONFIG.DOG_COMBO_STAMINA_COST
-  );
   assert.ok(
     engine.getState().dog.speed - speedBefore > GAME_CONFIG.DOG_BARK_IMPULSE * 1.2
   );
@@ -143,41 +135,21 @@ test('Dog loudness combo stacks 0->5 persistently, boosts impulse, and enables L
   assert.ok(engine.getState().dog.speed > preLeapSpeed);
 });
 
-test('Dog stamina depletion locks out barking for 1500ms but keeps comboStacks', () => {
+test('Dog has no stamina exhaustion lockout and can bark continuously past cooldown', () => {
   const engine = new GameEngine();
-  engine.triggerDogBark(0, true); // 1 stack
-  let t = 250;
-  let exhaustResult = null;
+  let t = 0;
 
-  for (let i = 0; i < 12; i += 1) {
-    const res = engine.triggerDogBark(t, false);
-    if (res.exhausted) {
-      exhaustResult = res;
-      break;
-    }
+  for (let i = 0; i < 15; i += 1) {
+    const res = engine.triggerDogBark(t, i % 2 === 0);
+    assert.equal(res.accepted, true);
+    assert.equal(res.exhausted, undefined);
     t += 220;
     engine.step(0.22);
   }
 
-  assert.ok(exhaustResult !== null && exhaustResult.exhausted === true);
-  assert.equal(
-    engine.getState().dog.exhaustedMs,
-    GAME_CONFIG.DOG_EXHAUST_DURATION_MS
-  );
-  assert.equal(engine.getState().dog.comboStacks, 1);
-
-  const blocked = engine.triggerDogBark(t + 300, true);
-  assert.equal(blocked.accepted, false);
-  assert.equal(blocked.exhausted, true);
-
-  for (let i = 0; i < 16; i += 1) {
-    engine.step(0.1);
-  }
-  assert.equal(engine.getState().dog.exhaustedMs, 0);
-
-  const recovered = engine.triggerDogBark(t + 1700, true);
-  assert.equal(recovered.accepted, true);
-  assert.equal(recovered.comboStacks, 2);
+  assert.equal(engine.dog.barkCount, 15);
+  assert.equal(engine.getState().dog.stamina, undefined);
+  assert.equal(engine.getState().dog.exhaustedMs, undefined);
 });
 
 test('2D contact hitbox: ground dog caught on touch, Superman dodges 0.5s (+2s CD), leaping dog catches Superman', () => {
