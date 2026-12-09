@@ -31,6 +31,8 @@ const el = {
   markerBarkCombo: document.getElementById('marker-bark-combo'),
 
   dekVanBadge: document.getElementById('dekvan-status-badge'),
+  dekVanVoiceBar: document.getElementById('dekvan-voice-bar'),
+  dekVanVoicePct: document.getElementById('dekvan-voice-pct'),
   dekVanSustainBar: document.getElementById('dekvan-sustain-bar'),
   dekVanSustainPct: document.getElementById('dekvan-sustain-pct'),
   dekVanDuration: document.getElementById('dekvan-duration'),
@@ -129,6 +131,10 @@ function renderMetrics(m) {
   el.valRawRms.textContent = m.rawRms.toFixed(3);
   el.valFilteredRms.textContent = m.filteredRms.toFixed(3);
   el.valNormalized.textContent = `ระดับสุทธิ: ${Math.round(m.normalizedLevel * 100)}% (แว้น x3: ${Math.round((m.dekVanNormalizedLevel ?? m.normalizedLevel) * 100)}%)`;
+
+  const voicePct = Math.round((m.dekVanNormalizedLevel ?? m.normalizedLevel ?? 0) * 100);
+  el.dekVanVoiceBar.style.width = `${voicePct}%`;
+  el.dekVanVoicePct.textContent = `${voicePct}%`;
 
   const sustainPct = Math.round(m.dekVanSustainPct);
   el.dekVanSustainBar.style.width = `${sustainPct}%`;

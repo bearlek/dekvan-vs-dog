@@ -260,7 +260,7 @@ function configureRoleHud(role, mode) {
     : 'เห่า "โฮ่ง!" แตะเส้นแดง = +1 สแตกคอมโบ · ครบ 5 สแตก กดโดดงับกลางอากาศ!';
 
   dom.micMeterTitle.textContent = isDekvan
-    ? '🎙️ เสียงไมค์ x3 (ขาว=แง๊น · แดง=นอนขับ)'
+    ? '🎙️ หลอดเสียง x3 (ส่งเสียงเติม · ค่อยๆ ลด)'
     : '🎙️ เสียงไมค์ (ขาว=เห่า · แดง=คอมโบ)';
   dom.gaugeLabel.textContent = isDekvan
     ? '🔥 พลังลากเสียง (Sustain)'
@@ -310,6 +310,7 @@ function syncInitialRaceInput() {
 
 function startCountdown(countdownMs, onGo) {
   clearCountdownTimers();
+  micEngine.resetStats();
   setScreen('countdown');
   renderer.resetEffects();
 
@@ -372,6 +373,7 @@ function triggerActiveSkill() {
 function renderResultScreen({ winner, reason, stats }) {
   setScreen('finished');
   micEngine.setSimulatedDekVan(false, false);
+  micEngine.resetStats();
   sfxEngine.updateEngine(0, false);
 
   const won = winner === appState.myRole;
@@ -951,6 +953,7 @@ function bindEvents() {
   dom.btnHudLeave.addEventListener('click', () => {
     clearCountdownTimers();
     micEngine.setSimulatedDekVan(false, false);
+    micEngine.resetStats();
     if (appState.mode === 'local') {
       appState.localEngine = null;
       appState.localBot = null;

@@ -15,6 +15,8 @@ const SUSTAIN_RAMP_SEC = 2.2;
 const SUSTAIN_DECAY_SEC = 0.65;
 const MAX_COMBO_STACKS = 5;
 const DEKVAN_VOICE_GAIN = 3;
+const DEKVAN_BAR_DRAIN_PER_SEC = 0.38;
+const DEKVAN_BAR_SIM_FILL_PER_SEC = 2.0;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -71,8 +73,9 @@ export class MicEngine {
     this._simBarkLevel = 0;
     this._simBarkPendingFrame = false;
 
-    this._micDekVanActive = false;
-    this._micDekVanLoud = false;
+    this._dekVanBar = 0;
+    this._dekVanActive = false;
+    this._dekVanLoud = false;
     this._prevFilteredRms = 0;
     this._barkArmed = true;
     this._lastMicBarkTs = 0;
@@ -205,8 +208,9 @@ export class MicEngine {
     }
 
     this._micActive = false;
-    this._micDekVanActive = false;
-    this._micDekVanLoud = false;
+    this._dekVanBar = 0;
+    this._dekVanActive = false;
+    this._dekVanLoud = false;
     this._simDekVan = false;
     this._simDekVanLoud = false;
     this._lastFrameTs = 0;
@@ -279,12 +283,17 @@ export class MicEngine {
 
   resetStats() {
     this._lastMicBarkTs = 0;
+    this._dekVanBar = 0;
+    this._dekVanActive = false;
+    this._dekVanLoud = false;
     this._metrics.barkDetected = false;
     this._metrics.barkCount = 0;
     this._metrics.isCombo = false;
     this._metrics.comboStacks = 0;
     this._metrics.comboBarkCount = 0;
     this._metrics.dekVanSustainPct = 0;
+    this._metrics.dekVanNormalizedLevel = 0;
+    this._syncDekVanState();
   }
 
   onDekVanChange(cb) {
@@ -372,10 +381,11 @@ export class MicEngine {
 
     let filteredRms = micFilteredRms;
     // Apply 3x voice gain multiplier above noise floor for Dek Van only
-    let dekVanRms =
+    const micDekVanRms =
       micFilteredRms > noiseFloor
         ? noiseFloor + (micFilteredRms - noiseFloor) * DEKVAN_VOICE_GAIN
         : micFilteredRms;
+    let dekVanRms = micDekVanRms;
 
     if (this._simDekVan) {
       const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
@@ -405,25 +415,55 @@ export class MicEngine {
     );
     const span = Math.max(0.01, meterMax - noiseFloor);
     const normalizedLevel = clamp((filteredRms - noiseFloor) / span, 0, 1);
-    const dekVanNormalizedLevel = clamp((dekVanRms - noiseFloor) / span, 0, 1);
 
-    // Dek Van sustain + loud Superman detection with hysteresis (uses 3x boosted dekVanRms)
-    const releaseThreshold = dekVanThreshold * 0.75;
-    const loudReleaseThreshold = dekVanLoudThreshold * 0.85;
-    if (this._micActive) {
-      this._micDekVanActive = this._micDekVanActive
-        ? dekVanRms >= releaseThreshold
-        : dekVanRms >= dekVanThreshold;
+    // Dek Van voice bar: gradually drains when quiet, refills when shouting
+    const whiteRatio = clamp((dekVanThreshold - noiseFloor) / span, 0.04, 0.92);
+    const redRatio = clamp(
+      (dekVanLoudThreshold - noiseFloor) / span,
+      whiteRatio + 0.06,
+      0.96
+    );
+    const instantDekVan = clamp((micDekVanRms - noiseFloor) / span, 0, 1.5);
 
-      this._micDekVanLoud =
-        this._micDekVanActive &&
-        (this._micDekVanLoud
-          ? dekVanRms >= loudReleaseThreshold
-          : dekVanRms >= dekVanLoudThreshold);
+    if (this._micActive && micDekVanRms >= dekVanThreshold * 0.65) {
+      this._dekVanBar = clamp(
+        this._dekVanBar + (0.45 + instantDekVan * 1.35) * dtSec,
+        0,
+        1
+      );
+    } else if (this._simDekVan) {
+      const simCap = this._simDekVanLoud
+        ? 1.0
+        : clamp((whiteRatio + redRatio) * 0.52, whiteRatio + 0.08, redRatio - 0.06);
+      if (this._dekVanBar < simCap) {
+        this._dekVanBar = Math.min(
+          simCap,
+          this._dekVanBar + DEKVAN_BAR_SIM_FILL_PER_SEC * dtSec
+        );
+      } else {
+        this._dekVanBar = Math.max(
+          simCap,
+          this._dekVanBar - DEKVAN_BAR_DRAIN_PER_SEC * dtSec
+        );
+      }
     } else {
-      this._micDekVanActive = false;
-      this._micDekVanLoud = false;
+      this._dekVanBar = Math.max(
+        0,
+        this._dekVanBar - DEKVAN_BAR_DRAIN_PER_SEC * dtSec
+      );
     }
+
+    const dekVanNormalizedLevel = this._dekVanBar;
+
+    // Drive active + loud Superman states from the draining/refilling bar
+    this._dekVanActive = this._dekVanActive
+      ? this._dekVanBar >= whiteRatio * 0.85
+      : this._dekVanBar >= whiteRatio;
+    this._dekVanLoud =
+      this._dekVanActive &&
+      (this._dekVanLoud
+        ? this._dekVanBar >= redRatio * 0.9
+        : this._dekVanBar >= redRatio);
 
     this._metrics.rawRms = rawRms;
     this._metrics.filteredRms = filteredRms;
@@ -489,8 +529,8 @@ export class MicEngine {
   }
 
   _syncDekVanState() {
-    const nextActive = this._simDekVan || this._micDekVanActive;
-    const nextLoud = nextActive && (this._simDekVanLoud || this._micDekVanLoud);
+    const nextActive = this._dekVanActive;
+    const nextLoud = nextActive && this._dekVanLoud;
     if (
       nextActive !== this._metrics.dekVanActive ||
       nextLoud !== this._metrics.dekVanLoud
