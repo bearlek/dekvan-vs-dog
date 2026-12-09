@@ -909,6 +909,13 @@ export class SoiRenderer {
     const isLeaping = leapMs > 0;
     const isBarking = this.barkAnimTimer > 0;
 
+    // Arched-back coil animation ("หลังโก่งเข้าหาตัวเอง") when barking
+    const barkPhase = isBarking
+      ? Math.sin((this.barkAnimTimer / 0.34) * Math.PI)
+      : 0;
+    const hunch = barkPhase * 13;
+    const squeezeX = barkPhase * 6.5;
+
     const leapProgress = isLeaping
       ? 1 - leapMs / GAME_CONFIG.DOG_LEAP_DURATION_MS
       : 0;
@@ -928,7 +935,7 @@ export class SoiRenderer {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
     const shadowScale = Math.max(0.45, 1 - leapArcY / 110);
-    ctx.ellipse(0, 22 + bounce + leapArcY, 28 * shadowScale, 6.5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 22 + bounce + leapArcY, (28 - squeezeX * 0.5) * shadowScale, 6.5 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Stack aura when comboStacks >= 2 (golden -> blazing at 5)
@@ -948,53 +955,65 @@ export class SoiRenderer {
       ctx.rotate(-0.18);
     }
 
-    // Long lean stray-dog legs
-    const legSwing = isLeaping
+    // Long lean stray-dog legs (pull inward under the arched torso when barking)
+    const baseSwing = isLeaping
       ? 14
       : isRedLight
         ? 0
         : Math.sin(gallopPhase) * 12;
+    const legSwing = baseSwing * (1 - barkPhase * 0.6);
     ctx.strokeStyle = skin.coat;
     ctx.lineWidth = 5.5;
     ctx.lineCap = 'round';
     // Back leg
     ctx.beginPath();
-    ctx.moveTo(-16, 4);
-    ctx.lineTo(-22 - legSwing, 22);
+    ctx.moveTo(-16 + squeezeX * 0.85, 4 - hunch * 0.18);
+    ctx.lineTo(-22 + squeezeX * 1.1 - legSwing, 22);
     ctx.stroke();
     // Front leg
     ctx.beginPath();
-    ctx.moveTo(14, 4);
-    ctx.lineTo(18 + legSwing, 22);
+    ctx.moveTo(14 - squeezeX * 0.75, 4 - hunch * 0.18);
+    ctx.lineTo(18 - squeezeX * 0.9 + legSwing, 22);
     ctx.stroke();
 
-    // Curled tail
+    // Curled tail (pulls inward slightly with arched back)
+    const rearX = -24 + squeezeX;
+    const frontX = 24 - squeezeX;
     ctx.strokeStyle = skin.saddle;
     ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.moveTo(-22, -4);
-    ctx.quadraticCurveTo(-34, -18, -23, -24);
+    ctx.moveTo(rearX + 2, -4 - hunch * 0.2);
+    ctx.quadraticCurveTo(rearX - 12, -18 - hunch * 0.35, rearX - 1, -24 - hunch * 0.35);
     ctx.stroke();
 
-    // Lean athletic torso
+    // Lean athletic torso with curved Bezier back & tucked belly
     ctx.fillStyle = skin.coat;
     ctx.strokeStyle = '#14101f';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 25, 12, 0, 0, Math.PI * 2);
+    ctx.moveTo(rearX, 0);
+    ctx.quadraticCurveTo(0, -14 - hunch * 1.25, frontX, 0);
+    ctx.quadraticCurveTo(0, 14 - hunch * 0.95, rearX, 0);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Dark charcoal dorsal saddle (signature Thai stray look)
+    // Dark charcoal dorsal saddle hugging the arched spine
     ctx.fillStyle = skin.saddle;
     ctx.beginPath();
-    ctx.ellipse(-2, -6, 17, 6.5, 0, Math.PI, 0);
+    ctx.moveTo(rearX + 5, -2 - hunch * 0.15);
+    ctx.quadraticCurveTo(-1, -14 - hunch * 1.22, frontX - 6, -3 - hunch * 0.18);
+    ctx.quadraticCurveTo(-1, -4 - hunch * 0.65, rearX + 5, -2 - hunch * 0.15);
+    ctx.closePath();
     ctx.fill();
 
-    // Warm belly highlight
+    // Warm belly highlight hugging the tucked underside
     ctx.fillStyle = skin.belly;
     ctx.beginPath();
-    ctx.ellipse(2, 8, 14, 3.5, 0, 0, Math.PI);
+    ctx.moveTo(rearX + 8, 5 - hunch * 0.25);
+    ctx.quadraticCurveTo(1, 13 - hunch * 0.9, frontX - 7, 5 - hunch * 0.25);
+    ctx.quadraticCurveTo(1, 8 - hunch * 0.65, rearX + 8, 5 - hunch * 0.25);
+    ctx.closePath();
     ctx.fill();
 
     // Optional collar for non-stray skins
@@ -1002,14 +1021,14 @@ export class SoiRenderer {
       ctx.strokeStyle = skin.collar;
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(15, -8);
-      ctx.lineTo(19, 6);
+      ctx.moveTo(frontX - 9, -8 - hunch * 0.3);
+      ctx.lineTo(frontX - 5, 6 - hunch * 0.25);
       ctx.stroke();
     }
 
-    // Neck + Head group (stretches forward & up during bark animation!)
+    // Neck + Head group (coils slightly back/up with arched spine & tilts to bark)
     ctx.save();
-    ctx.translate(18, -8);
+    ctx.translate(18 - squeezeX * 0.8, -8 - hunch * 0.35);
     if (isBarking) {
       ctx.rotate(-0.22);
       ctx.translate(3, -3);
