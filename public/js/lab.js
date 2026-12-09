@@ -2,7 +2,7 @@ import { MicEngine } from '/js/audio/micEngine.js';
 import { CalibrationManager } from '/js/audio/calibration.js';
 import { SfxEngine } from '/js/audio/sfxEngine.js';
 
-const METER_FULL_SCALE_RMS = 0.45;
+const METER_FULL_SCALE_RMS = 0.225;
 
 const mic = new MicEngine();
 const calibration = new CalibrationManager();

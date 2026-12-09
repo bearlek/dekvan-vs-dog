@@ -1,10 +1,10 @@
 const DEFAULT_THRESHOLDS = Object.freeze({
-  noiseFloor: 0.015,
-  dekVanThreshold: 0.06,
-  dekVanPeak: 0.25,
-  dekVanLoudThreshold: 0.15,
-  barkThreshold: 0.06,
-  barkComboThreshold: 0.13,
+  noiseFloor: 0.008,
+  dekVanThreshold: 0.03,
+  dekVanPeak: 0.125,
+  dekVanLoudThreshold: 0.075,
+  barkThreshold: 0.03,
+  barkComboThreshold: 0.065,
   barkCooldownMs: 180,
 });
 
@@ -232,32 +232,32 @@ export class MicEngine {
     if (!partial || typeof partial !== 'object') return this.getThresholds();
     const next = { ...this._thresholds };
     if (Number.isFinite(partial.noiseFloor)) {
-      next.noiseFloor = clamp(partial.noiseFloor, 0.001, 0.5);
+      next.noiseFloor = clamp(partial.noiseFloor, 0.001, 0.3);
     }
     if (Number.isFinite(partial.dekVanThreshold)) {
-      next.dekVanThreshold = clamp(partial.dekVanThreshold, 0.005, 0.8);
+      next.dekVanThreshold = clamp(partial.dekVanThreshold, 0.004, 0.6);
     }
     if (Number.isFinite(partial.dekVanPeak)) {
-      next.dekVanPeak = clamp(partial.dekVanPeak, 0.02, 1.0);
+      next.dekVanPeak = clamp(partial.dekVanPeak, 0.015, 1.0);
     }
     if (Number.isFinite(partial.dekVanLoudThreshold)) {
-      next.dekVanLoudThreshold = clamp(partial.dekVanLoudThreshold, 0.02, 0.95);
+      next.dekVanLoudThreshold = clamp(partial.dekVanLoudThreshold, 0.012, 0.8);
     }
     if (Number.isFinite(partial.barkThreshold)) {
-      next.barkThreshold = clamp(partial.barkThreshold, 0.008, 0.9);
+      next.barkThreshold = clamp(partial.barkThreshold, 0.004, 0.6);
     }
     if (Number.isFinite(partial.barkComboThreshold)) {
-      next.barkComboThreshold = clamp(partial.barkComboThreshold, 0.02, 0.95);
+      next.barkComboThreshold = clamp(partial.barkComboThreshold, 0.012, 0.8);
     }
     if (Number.isFinite(partial.barkCooldownMs)) {
       next.barkCooldownMs = clamp(partial.barkCooldownMs, 50, 1000);
     }
     // Keep high lines above base lines
-    if (next.barkComboThreshold < next.barkThreshold + 0.015) {
-      next.barkComboThreshold = clamp(next.barkThreshold + 0.04, 0.025, 0.95);
+    if (next.barkComboThreshold < next.barkThreshold + 0.008) {
+      next.barkComboThreshold = clamp(next.barkThreshold + 0.02, 0.015, 0.95);
     }
-    if (next.dekVanLoudThreshold < next.dekVanThreshold + 0.015) {
-      next.dekVanLoudThreshold = clamp(next.dekVanThreshold + 0.05, 0.025, 0.95);
+    if (next.dekVanLoudThreshold < next.dekVanThreshold + 0.008) {
+      next.dekVanLoudThreshold = clamp(next.dekVanThreshold + 0.025, 0.015, 0.95);
     }
     this._thresholds = next;
     return this.getThresholds();
@@ -321,8 +321,8 @@ export class MicEngine {
     const nowMs = performance.now();
     const hitCombo = Boolean(isCombo);
     this._simBarkLevel = hitCombo
-      ? Math.max(this._thresholds.barkComboThreshold * 1.25, 0.22)
-      : Math.max(this._thresholds.barkThreshold * 1.35, 0.085);
+      ? Math.max(this._thresholds.barkComboThreshold * 1.25, 0.11)
+      : Math.max(this._thresholds.barkThreshold * 1.35, 0.045);
     this._simBarkSpikeUntil = nowMs + 110;
     this._simBarkPendingFrame = true;
     this._recordBark(nowMs, this._simBarkLevel, true, hitCombo);
@@ -357,7 +357,7 @@ export class MicEngine {
     if (this._simDekVan) {
       const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
       const simLevel = this._simDekVanLoud
-        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.24) * jitter
+        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.12) * jitter
         : clamp(
             (this._thresholds.dekVanThreshold +
               this._thresholds.dekVanLoudThreshold) *
@@ -386,12 +386,12 @@ export class MicEngine {
     } = this._thresholds;
 
     const meterMax = Math.max(
-      0.04,
+      0.02,
       dekVanPeak,
       dekVanLoudThreshold * 1.25,
       barkComboThreshold * 1.25
     );
-    const span = Math.max(0.02, meterMax - noiseFloor);
+    const span = Math.max(0.01, meterMax - noiseFloor);
     const normalizedLevel = clamp((filteredRms - noiseFloor) / span, 0, 1);
 
     // Dek Van sustain + loud Superman detection with hysteresis
@@ -446,7 +446,7 @@ export class MicEngine {
       }
       const delta = filteredRms - this._prevFilteredRms;
       const hasOnsetSpike =
-        this._barkArmed || delta >= Math.max(0.01, barkThreshold * 0.22);
+        this._barkArmed || delta >= Math.max(0.005, barkThreshold * 0.2);
       if (
         filteredRms >= barkThreshold &&
         hasOnsetSpike &&
