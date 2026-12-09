@@ -260,7 +260,7 @@ function configureRoleHud(role, mode) {
     : 'เห่า "โฮ่ง!" แตะเส้นแดง = +1 สแตกคอมโบ · ครบ 5 สแตก กดโดดงับกลางอากาศ!';
 
   dom.micMeterTitle.textContent = isDekvan
-    ? '🎙️ เสียงไมค์ (ขาว=แง๊น · แดง=นอนขับ)'
+    ? '🎙️ เสียงไมค์ x3 (ขาว=แง๊น · แดง=นอนขับ)'
     : '🎙️ เสียงไมค์ (ขาว=เห่า · แดง=คอมโบ)';
   dom.gaugeLabel.textContent = isDekvan
     ? '🔥 พลังลากเสียง (Sustain)'
@@ -607,12 +607,16 @@ function mainLoop(nowMs) {
 
 // Audio Input Routing
 micEngine.onFrame((metrics) => {
-  const pct = Math.round((metrics.normalizedLevel || 0) * 100);
+  const useDekVanGain = appState.myRole === 'dekvan' && !appState.calRunning;
+  const level = useDekVanGain
+    ? metrics.dekVanNormalizedLevel ?? metrics.normalizedLevel ?? 0
+    : metrics.normalizedLevel ?? 0;
+  const pct = Math.round(level * 100);
   dom.micLevelFill.style.width = `${pct}%`;
   dom.micLevelText.textContent = `${pct}%`;
 
   if (appState.calRunning) {
-    dom.calLiveLevel.textContent = `${pct}%`;
+    dom.calLiveLevel.textContent = `${Math.round((metrics.normalizedLevel || 0) * 100)}%`;
   }
 });
 

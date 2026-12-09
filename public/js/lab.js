@@ -128,7 +128,7 @@ function renderMetrics(m) {
   el.meterFilteredFill.style.width = `${rmsToPercent(m.filteredRms)}%`;
   el.valRawRms.textContent = m.rawRms.toFixed(3);
   el.valFilteredRms.textContent = m.filteredRms.toFixed(3);
-  el.valNormalized.textContent = `ระดับสุทธิ: ${Math.round(m.normalizedLevel * 100)}%`;
+  el.valNormalized.textContent = `ระดับสุทธิ: ${Math.round(m.normalizedLevel * 100)}% (แว้น x3: ${Math.round((m.dekVanNormalizedLevel ?? m.normalizedLevel) * 100)}%)`;
 
   const sustainPct = Math.round(m.dekVanSustainPct);
   el.dekVanSustainBar.style.width = `${sustainPct}%`;

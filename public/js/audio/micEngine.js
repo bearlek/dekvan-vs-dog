@@ -14,6 +14,7 @@ const ANALYSER_FFT_SIZE = 1024;
 const SUSTAIN_RAMP_SEC = 2.2;
 const SUSTAIN_DECAY_SEC = 0.65;
 const MAX_COMBO_STACKS = 5;
+const DEKVAN_VOICE_GAIN = 3;
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -79,7 +80,10 @@ export class MicEngine {
     this._metrics = {
       rawRms: 0,
       filteredRms: 0,
+      dekVanRms: 0,
       normalizedLevel: 0,
+      dekVanNormalizedLevel: 0,
+      dekVanGain: DEKVAN_VOICE_GAIN,
       dekVanActive: false,
       dekVanLoud: false,
       dekVanSustainPct: 0,
@@ -214,7 +218,9 @@ export class MicEngine {
     }
     this._metrics.rawRms = 0;
     this._metrics.filteredRms = 0;
+    this._metrics.dekVanRms = 0;
     this._metrics.normalizedLevel = 0;
+    this._metrics.dekVanNormalizedLevel = 0;
     this._metrics.barkDetected = false;
   }
 
@@ -347,32 +353,11 @@ export class MicEngine {
     this._lastFrameTs = nowMs;
 
     let rawRms = 0;
-    let filteredRms = 0;
+    let micFilteredRms = 0;
 
     if (this._micActive && this._analyser && this._rawAnalyser) {
       rawRms = computeRms(this._rawAnalyser, this._rawFloatBuf, this._byteBuf);
-      filteredRms = computeRms(this._analyser, this._floatBuf, this._byteBuf);
-    }
-
-    if (this._simDekVan) {
-      const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
-      const simLevel = this._simDekVanLoud
-        ? Math.max(this._thresholds.dekVanLoudThreshold * 1.25, 0.09) * jitter
-        : clamp(
-            (this._thresholds.dekVanThreshold +
-              this._thresholds.dekVanLoudThreshold) *
-              0.52,
-            this._thresholds.dekVanThreshold * 1.35,
-            this._thresholds.dekVanLoudThreshold * 0.86
-          ) * jitter;
-      filteredRms = Math.max(filteredRms, simLevel);
-      rawRms = Math.max(rawRms, simLevel * 1.1);
-    }
-    if (nowMs < this._simBarkSpikeUntil) {
-      const decay = (this._simBarkSpikeUntil - nowMs) / 110;
-      const spike = this._simBarkLevel * decay;
-      filteredRms = Math.max(filteredRms, spike);
-      rawRms = Math.max(rawRms, spike * 1.15);
+      micFilteredRms = computeRms(this._analyser, this._floatBuf, this._byteBuf);
     }
 
     const {
@@ -385,6 +370,33 @@ export class MicEngine {
       barkCooldownMs,
     } = this._thresholds;
 
+    let filteredRms = micFilteredRms;
+    // Apply 3x voice gain multiplier above noise floor for Dek Van only
+    let dekVanRms =
+      micFilteredRms > noiseFloor
+        ? noiseFloor + (micFilteredRms - noiseFloor) * DEKVAN_VOICE_GAIN
+        : micFilteredRms;
+
+    if (this._simDekVan) {
+      const jitter = 0.94 + Math.sin(nowMs * 0.04) * 0.06;
+      const simLevel = this._simDekVanLoud
+        ? Math.max(dekVanLoudThreshold * 1.25, 0.09) * jitter
+        : clamp(
+            (dekVanThreshold + dekVanLoudThreshold) * 0.52,
+            dekVanThreshold * 1.35,
+            dekVanLoudThreshold * 0.86
+          ) * jitter;
+      dekVanRms = Math.max(dekVanRms, simLevel);
+      filteredRms = Math.max(filteredRms, simLevel);
+      rawRms = Math.max(rawRms, simLevel * 1.1);
+    }
+    if (nowMs < this._simBarkSpikeUntil) {
+      const decay = (this._simBarkSpikeUntil - nowMs) / 110;
+      const spike = this._simBarkLevel * decay;
+      filteredRms = Math.max(filteredRms, spike);
+      rawRms = Math.max(rawRms, spike * 1.15);
+    }
+
     const meterMax = Math.max(
       0.02,
       dekVanPeak,
@@ -393,20 +405,21 @@ export class MicEngine {
     );
     const span = Math.max(0.01, meterMax - noiseFloor);
     const normalizedLevel = clamp((filteredRms - noiseFloor) / span, 0, 1);
+    const dekVanNormalizedLevel = clamp((dekVanRms - noiseFloor) / span, 0, 1);
 
-    // Dek Van sustain + loud Superman detection with hysteresis
+    // Dek Van sustain + loud Superman detection with hysteresis (uses 3x boosted dekVanRms)
     const releaseThreshold = dekVanThreshold * 0.75;
     const loudReleaseThreshold = dekVanLoudThreshold * 0.85;
     if (this._micActive) {
       this._micDekVanActive = this._micDekVanActive
-        ? filteredRms >= releaseThreshold
-        : filteredRms >= dekVanThreshold;
+        ? dekVanRms >= releaseThreshold
+        : dekVanRms >= dekVanThreshold;
 
       this._micDekVanLoud =
         this._micDekVanActive &&
         (this._micDekVanLoud
-          ? filteredRms >= loudReleaseThreshold
-          : filteredRms >= dekVanLoudThreshold);
+          ? dekVanRms >= loudReleaseThreshold
+          : dekVanRms >= dekVanLoudThreshold);
     } else {
       this._micDekVanActive = false;
       this._micDekVanLoud = false;
@@ -414,7 +427,9 @@ export class MicEngine {
 
     this._metrics.rawRms = rawRms;
     this._metrics.filteredRms = filteredRms;
+    this._metrics.dekVanRms = dekVanRms;
     this._metrics.normalizedLevel = normalizedLevel;
+    this._metrics.dekVanNormalizedLevel = dekVanNormalizedLevel;
 
     this._syncDekVanState();
 
